@@ -1,4 +1,5 @@
 import pytest
+
 from mexapad.ds4 import parse_report
 from mexapad.state import Button, ControllerState
 
