@@ -1,6 +1,6 @@
 import pytest
-from pad_monitor.ds4 import parse_report
-from pad_monitor.state import Button, ControllerState
+from mexapad.ds4 import parse_report
+from mexapad.state import Button, ControllerState
 
 
 def make_bt_report(buttons: int = 0x08, status: int = 0x08) -> list[int]:

@@ -1,4 +1,4 @@
-from pad_monitor.state import Button, ControllerState
+from mexapad.state import Button, ControllerState
 
 BT_STATUS_INDEX = 32
 BATTERY_LEVEL_MASK = 0x0F
