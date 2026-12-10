@@ -298,12 +298,15 @@ class MexaPadWindow:
         self._text(x + 24, y + 126, "PRESETS", self.f_label, MUTED)
         self.preset_items = {}
         self.preset_owners: dict[str, str | None] = {}
+        self.preset_rings: dict[str, int] = {}
         for index, color in enumerate(PRESETS):
             px = x + 24 + index * 33
             dot = self.canvas.create_oval(px, y + 146, px + 26, y + 172, fill=color, outline=BORDER, width=1)
+            ring = self.canvas.create_oval(px - 5, y + 141, px + 31, y + 177, outline="#FFFFFF", width=2, state="hidden")
             badge = self.canvas.create_oval(px + 16, y + 140, px + 32, y + 156, fill=TEXT, outline=CARD, width=2, state="hidden")
             badge_text = self._text(px + 24, y + 148, "", self.f_tiny, BG, anchor="center", state="hidden")
             self.preset_items[color] = (dot, badge, badge_text)
+            self.preset_rings[color] = ring
             for item in (dot, badge, badge_text):
                 self.canvas.tag_bind(item, "<Button-1>", lambda _e, color=color: self._pick_preset(color))
                 self.canvas.tag_bind(item, "<Enter>", lambda _e, color=color: self._hover_preset(color))
@@ -393,10 +396,9 @@ class MexaPadWindow:
             selected = color == selected_hex
             owner = next((name for name, rgb in used if color_distance(_hex_to_rgb(color), rgb) < MIN_DISTANCE), None)
             self.preset_owners[color] = owner
-            self.canvas.itemconfig(
-                dot, outline="#FFFFFF" if selected else BORDER, width=2 if selected else 1,
-                fill=_fade(color) if owner else color,
-            )
+            # A ring with a dark gap stays visible on light colors (green, white).
+            self.canvas.itemconfig(dot, outline=BORDER, width=1, fill=_fade(color) if owner else color)
+            self.canvas.itemconfig(self.preset_rings[color], state="normal" if selected else "hidden")
             badge_state = "normal" if owner else "hidden"
             self.canvas.itemconfig(badge, state=badge_state)
             self.canvas.itemconfig(badge_text, state=badge_state, text=owner.split()[-1] if owner else "")
@@ -734,19 +736,29 @@ class MexaPadWindow:
         sb.create_text(
             44, y + 32, text=tab.controller.connection, font=self.f_small, fill=MUTED, anchor="nw", tags=tag,
         )
+        right = SIDEBAR_WIDTH - 24
         if not tab.controller.supported:
-            badge, color = "Not mapped", MUTED
+            sb.create_text(right, y + 12, text="Not mapped", font=self.f_small, fill=MUTED, anchor="ne", tags=tag)
         elif tab.state is None:
-            badge, color = "--", MUTED
+            sb.create_text(right, y + 32, text="--", font=self.f_small, fill=MUTED, anchor="ne", tags=tag)
         else:
             on_cable = tab.state.charge_status is not ChargeStatus.ON_BATTERY
-            badge = ("⚡ " if on_cable else "") + f"{tab.state.battery_percent}%"
             low = not on_cable and tab.state.battery_percent <= self.low_battery.threshold
             color = GREEN if on_cable else RED if low else TEXT
-        sb.create_text(SIDEBAR_WIDTH - 24, y + 12, text=badge, font=self.f_small, fill=color, anchor="ne", tags=tag)
+            self._battery_icon(right - 30, y + 14, tab.state.battery_percent, color, tag)
+            text = ("⚡ " if on_cable else "") + f"{tab.state.battery_percent}%"
+            sb.create_text(right, y + 32, text=text, font=self.f_small, fill=GREEN if on_cable else RED if low else MUTED, anchor="ne", tags=tag)
         sb.tag_bind(tag, "<Button-1>", lambda _e: self._select_tab(key))
         sb.tag_bind(tag, "<Enter>", lambda _e: sb.config(cursor="hand2"))
         sb.tag_bind(tag, "<Leave>", lambda _e: sb.config(cursor=""))
+
+    def _battery_icon(self, x: int, y: int, percent: int, color: str, tag: str) -> None:
+        """A small battery: 28x10 outline, a tip, and a fill that follows the charge."""
+        sb = self.sidebar
+        sb.create_rectangle(x, y, x + 28, y + 10, outline=MUTED, width=1, tags=tag)
+        sb.create_rectangle(x + 28, y + 3, x + 30, y + 7, fill=MUTED, outline="", tags=tag)
+        width = max(2, round(24 * percent / 100))
+        sb.create_rectangle(x + 2, y + 2, x + 2 + width, y + 8, fill=color, outline="", tags=tag)
 
     def _clear_state(self) -> None:
         for item, text in (
