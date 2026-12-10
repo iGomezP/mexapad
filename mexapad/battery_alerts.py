@@ -2,8 +2,10 @@
 
 import subprocess
 import sys
+from pathlib import Path
 from xml.sax.saxutils import escape
 
+from mexapad.resources import ICON_PNG
 from mexapad.state import ControllerState
 
 LOW_BATTERY_PERCENT = 20
@@ -31,13 +33,14 @@ class LowBatteryWatch:
         self._warned.discard(key)
 
 
-def toast_script(title: str, body: str) -> str:
+def toast_script(title: str, body: str, icon: Path | None = None) -> str:
     def text(value: str) -> str:
         return escape(value).replace("'", "''")  # XML first, then PowerShell quotes
 
+    logo = f'<image placement="appLogoOverride" src="{text(icon.as_uri())}"/>' if icon else ""
     xml = (
         "<toast><visual><binding template=\"ToastGeneric\">"
-        f"<text>{text(title)}</text><text>{text(body)}</text>"
+        f"<text>{text(title)}</text><text>{text(body)}</text>{logo}"
         "</binding></visual></toast>"
     )
     return (
@@ -56,7 +59,7 @@ def show_toast(title: str, body: str) -> None:
         return
     try:
         subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", toast_script(title, body)],
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", toast_script(title, body, ICON_PNG)],
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
     except OSError:

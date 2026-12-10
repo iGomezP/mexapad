@@ -1,3 +1,5 @@
+<img src="mexapad/assets/mexapad.png" alt="" width="64" align="right">
+
 # MexaPad
 
 See your DualShock 4 battery, watch every button live, and change the light bar color from a small desktop app. Several controllers at once, each in its own tab.
@@ -13,7 +15,7 @@ See your DualShock 4 battery, watch every button live, and change the light bar 
 | Sticks | Live position of both sticks, highlighted when pressed (L3/R3) |
 | Light bar | Presets or any RGB color, plus brightness, over USB or Bluetooth |
 | Several controllers | One tab per controller, grouped by generation (PS4 / PS5). A controller on cable and Bluetooth at the same time shows as one tab |
-| Distinct colors | Each controller gets its own light bar color, starting at 20% brightness to save battery; colors in use by another controller are locked |
+| Distinct colors | Each controller gets its own light bar color, starting at 10% brightness to save battery; colors in use by another controller are locked |
 | Blink to find | Blinks the light bar of the selected controller for two seconds, so you know which one it is |
 | Power off | Turns a Bluetooth controller off from the app, or automatically after 5–60 idle minutes (stick drift and trigger noise are ignored) |
 | Low battery | A Windows notification, and optionally a light bar blink, when a controller on battery drops to 30%, 20% or 10% (your choice) |
@@ -78,6 +80,8 @@ python -m mypy
 ```
 
 `typings/hid.pyi` is a hand-maintained stub: `hidapi` is a compiled module without type information.
+
+The app icon is drawn in code: `python tools/make_icon.py` (needs Pillow from `requirements-dev.txt`) rewrites `mexapad/assets/`.
 
 ## License
 

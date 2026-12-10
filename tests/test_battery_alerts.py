@@ -67,3 +67,12 @@ def test_threshold_can_change_while_running():
     watch.threshold = 30
 
     assert watch.check("k", on_battery(2)) is True
+
+
+def test_toast_script_shows_the_app_icon(tmp_path):
+    icon = tmp_path / "my icon.png"
+
+    script = toast_script("Low", "10% left", icon=icon)
+
+    assert 'placement="appLogoOverride"' in script
+    assert icon.as_uri() in script

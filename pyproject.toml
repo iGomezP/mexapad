@@ -10,6 +10,9 @@ dependencies = ["hidapi>=0.14"]
 [project.scripts]
 mexapad = "mexapad.__main__:main"
 
+[tool.setuptools.package-data]
+mexapad = ["assets/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

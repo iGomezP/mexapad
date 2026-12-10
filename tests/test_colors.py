@@ -129,4 +129,4 @@ def test_default_colors_start_dim_to_save_battery():
 
     registry.assign_default("a")
 
-    assert registry.color_of("a") == (PLAYER_COLORS[0], DEFAULT_BRIGHTNESS) == (PLAYER_COLORS[0], 20)
+    assert registry.color_of("a") == (PLAYER_COLORS[0], DEFAULT_BRIGHTNESS) == (PLAYER_COLORS[0], 10)

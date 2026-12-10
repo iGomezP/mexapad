@@ -1,6 +1,8 @@
 """Desktop window that mirrors the Penpot board "MexaPad · Main window"."""
 
+import ctypes
 import functools
+import sys
 import queue
 import tkinter as tk
 import webbrowser
@@ -13,6 +15,7 @@ from mexapad.colors import MIN_DISTANCE, color_distance
 from mexapad.discovery import DiscoveredController, Generation
 from mexapad.lightbar import Rgb, apply_brightness
 from mexapad.manager import ControllerManager
+from mexapad.resources import APP_USER_MODEL_ID, ICON_ICO, ICON_PNG
 from mexapad.settings import LOW_BATTERY_CHOICES
 from mexapad.state import STICK_CENTER, Button, ChargeStatus, ControllerState
 from mexapad.view_model import (
@@ -125,6 +128,10 @@ class MexaPadWindow:
     ) -> None:
         self.root = root
         root.title("MexaPad")
+        self.icon = tk.PhotoImage(file=str(ICON_PNG))  # keep a reference or Tk drops it
+        root.iconphoto(True, self.icon)
+        if sys.platform == "win32":
+            root.iconbitmap(default=str(ICON_ICO))  # sharp small sizes in the title bar
         root.configure(bg=BG)
         root.resizable(False, False)
 
@@ -810,6 +817,11 @@ class MexaPadWindow:
 
 
 def run_gui() -> None:
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+        except (AttributeError, OSError):
+            pass  # taskbar then shows the Python icon group; the window still works
     root = tk.Tk()
     MexaPadWindow(root)
     root.mainloop()
