@@ -1,6 +1,6 @@
 [project]
 name = "mexapad"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Battery, live buttons and light bar color for DualShock 4 controllers on Windows."
 readme = "README.md"
 license = "MIT"
@@ -9,6 +9,9 @@ dependencies = ["hidapi>=0.14"]
 
 [project.scripts]
 mexapad = "mexapad.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "mexapad.__version__"}
 
 [tool.setuptools.package-data]
 mexapad = ["assets/*"]

@@ -163,8 +163,15 @@ The preview at the top shows the result before you apply it.
 | **Blink the light bar too** | on / off | on | The light bar also blinks at low battery, so you notice it mid-game. |
 | **Pulse orange while charging** | on / off | on | See [Battery and charging](#2-battery-and-charging). |
 | **Notify when fully charged** | on / off | on | One notification per charge. |
+| **Check for updates** | on / off | on | See [Updates](#updates). |
 
 Auto power off and low battery only matter **on battery, over Bluetooth**. When every controller is on a cable, they dim and a note explains why. Your choices stay saved.
+
+### Updates
+
+When MexaPad opens, it asks GitHub once for the latest published release. If there is a newer one, the bottom of the window says **"MexaPad x.y.z is available · Download"**. Click it to open the release page, then run the new installer: it updates MexaPad in place and keeps your settings.
+
+MexaPad **never downloads or installs anything by itself**. The check is one request to `api.github.com` with no personal data; if you're offline it just stays quiet. Turn it off with **Check for updates**.
 
 ### 6. Command line
 

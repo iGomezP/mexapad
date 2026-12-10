@@ -38,7 +38,7 @@ SIDEBAR = gui.SIDEBAR_WIDTH
 BATTERY_CARD = (SIDEBAR + 32, 112, SIDEBAR + 344, 532)
 BUTTONS_CARD = (SIDEBAR + 364, 112, SIDEBAR + 676, 532)
 LIGHT_CARD = (SIDEBAR + 696, 112, SIDEBAR + 1008, 532)
-SETTINGS_BOX = (0, gui.HEIGHT - 290, SIDEBAR, gui.HEIGHT)
+SETTINGS_BOX = (0, gui.HEIGHT - 318, SIDEBAR, gui.HEIGHT)
 
 
 def bt(product_id: int, serial: str) -> dict:
@@ -183,7 +183,7 @@ def main() -> None:
     window = studio.grab()
     save(annotate(window, [
         (205, 148), (SIDEBAR + 676, 30), (SIDEBAR + 330, 128), (SIDEBAR + 662, 128),
-        (SIDEBAR + 994, 128), (SIDEBAR + 994, 568), (205, gui.HEIGHT - 260),
+        (SIDEBAR + 994, 128), (SIDEBAR + 994, 568), (205, gui.HEIGHT - 288),
     ]), "window-tour.png")
 
     light = window.crop(LIGHT_CARD)

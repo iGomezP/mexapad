@@ -23,6 +23,7 @@ class Settings:
     low_battery_percent: int = DEFAULT_LOW_BATTERY_PERCENT
     charging_glow: bool = True
     notify_full: bool = True
+    check_updates: bool = True
 
 
 def default_path() -> Path:
@@ -54,7 +55,7 @@ def load_settings(path: Path) -> Settings:
     percent = raw.get("low_battery_percent")
     if percent in LOW_BATTERY_CHOICES and isinstance(percent, int):
         settings.low_battery_percent = percent
-    for name in ("low_battery_blink", "charging_glow", "notify_full"):
+    for name in ("low_battery_blink", "charging_glow", "notify_full", "check_updates"):
         value = raw.get(name)
         if isinstance(value, bool):
             setattr(settings, name, value)
@@ -72,6 +73,7 @@ def save_settings(path: Path, settings: Settings) -> None:
         "low_battery_percent": settings.low_battery_percent,
         "charging_glow": settings.charging_glow,
         "notify_full": settings.notify_full,
+        "check_updates": settings.check_updates,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")

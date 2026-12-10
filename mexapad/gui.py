@@ -10,7 +10,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from tkinter import font as tkfont
 
+from mexapad import __version__
 from mexapad.battery_alerts import FullChargeWatch, LowBatteryWatch, show_toast
+from mexapad.updates import Release, UpdateFound, start_update_check
 from mexapad.colors import MIN_DISTANCE, color_distance
 from mexapad.discovery import DiscoveredController, Generation
 from mexapad.lightbar import Rgb, apply_brightness
@@ -182,6 +184,10 @@ class MexaPadWindow:
         self._show_brightness()
         self._show_selected()
 
+        self.update: Release | None = None
+        self._update_checked = False
+        self._check_updates()
+
         root.protocol("WM_DELETE_WINDOW", self._close)
         self._scan()
         root.after(POLL_MS, self._poll_events)
@@ -240,7 +246,11 @@ class MexaPadWindow:
             self._text(WIDTH / 2, 410, "", self.f_body, MUTED, anchor="center", width=520, justify="center"),
         )
 
-        self._text(32, 760, "MexaPad · reads controllers over HID", self.f_small, MUTED, anchor="w")
+        self._text(32, 760, f"MexaPad {__version__} · reads controllers over HID", self.f_small, MUTED, anchor="w")
+        self.update_notice = self._text(
+            WIDTH / 2, 760, "", self.f_body_bold, ACCENT, anchor="center", state="hidden",
+        )
+        self._clickable(self.update_notice, self._open_update)
         link = self._text(1008, 760, "Zevaken", self.f_body_bold, ACCENT, anchor="e")
         made_by = self._text(c.bbox(link)[0] - 4, 760, "Made by", self.f_body_bold, MUTED, anchor="e")
         for item in (link, made_by):
@@ -532,6 +542,28 @@ class MexaPadWindow:
         self.manager.save_settings()
         self._draw_sidebar()
 
+    def _toggle_updates(self) -> None:
+        self.manager.settings.check_updates = not self.manager.settings.check_updates
+        self.manager.save_settings()
+        self._check_updates()
+        self._show_update()
+        self._draw_sidebar()
+
+    def _check_updates(self) -> None:
+        """Ask once per run, in the background; the answer arrives as an event."""
+        if self.manager.settings.check_updates and not self._update_checked:
+            self._update_checked = True
+            start_update_check(self.events.put)
+
+    def _show_update(self) -> None:
+        shown = self.update is not None and self.manager.settings.check_updates
+        text = f"⬆ MexaPad {self.update.version} is available · Download ↗" if self.update else ""
+        self.canvas.itemconfig(self.update_notice, text=text, state="normal" if shown else "hidden")
+
+    def _open_update(self) -> None:
+        if self.update is not None:
+            webbrowser.open(self.update.url)
+
     def _set_idle(self, minutes: int) -> None:
         self.manager.set_idle_minutes(minutes)
         self._draw_sidebar()
@@ -596,6 +628,9 @@ class MexaPadWindow:
                 tab.note = (f"Light bar set to {shown} at {tab.brightness}%.", GREEN)
                 if event.key == self.selected:
                     self._check_conflict()
+            elif isinstance(event, UpdateFound):
+                self.update = event.release
+                self._show_update()
             elif isinstance(event, IdleExpired):
                 self.manager.power_off(event.key)  # on cable it just stays on
             elif isinstance(event, WorkerError) and event.key in self.tabs:
@@ -706,7 +741,7 @@ class MexaPadWindow:
     def _draw_settings(self) -> None:
         settings = self.manager.settings
         on = not self._all_on_cable()
-        top = HEIGHT - 276
+        top = HEIGHT - 304
         self.sidebar.create_line(24, top, SIDEBAR_WIDTH - 24, top, fill=BORDER)
         self.sidebar.create_text(
             24, top + 16, text="SETTINGS · ALL CONTROLLERS", font=self.f_label, fill=ACCENT, anchor="nw",
@@ -724,6 +759,7 @@ class MexaPadWindow:
         self._checkbox(top + 178, "Blink the light bar too", settings.low_battery_blink, "blink", self._toggle_blink, on)
         self._checkbox(top + 206, "Pulse orange while charging", settings.charging_glow, "glow", self._toggle_glow)
         self._checkbox(top + 234, "Notify when fully charged", settings.notify_full, "full", self._toggle_notify_full)
+        self._checkbox(top + 262, "Check for updates", settings.check_updates, "updates", self._toggle_updates)
         if not on:
             self._draw_cable_notice(top + 56)
 
