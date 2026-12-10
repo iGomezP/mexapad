@@ -17,8 +17,9 @@ class LowBatteryWatch:
         self._warned: set[str] = set()
 
     def check(self, key: str, state: ControllerState) -> bool:
-        """True the first time a controller on battery reaches the threshold."""
-        if state.is_charging:
+        """True the first time a controller on battery reaches the threshold.
+        A threshold of 0 turns the warning off."""
+        if state.is_charging or self.threshold <= 0:
             self._warned.discard(key)
             return False
         if state.battery_percent > self.threshold or key in self._warned:

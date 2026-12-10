@@ -182,8 +182,10 @@ class ControllerManager:
         remembered = self.settings.colors.get(controller.mac) if controller.mac else None
         color = self.colors.assign_default(key, remembered) if controller.supported else None
         # Announce first, so the UI knows the controller before its first state.
-        log.debug("%s found: %s, %s, color %s", key, controller.model, controller.connection, color)
-        self.events.put(ControllerFound(controller, self._names[key], color))
+        current = self.colors.color_of(key)
+        brightness = current[1] if current else 100
+        log.debug("%s found: %s, %s, color %s at %s%%", key, controller.model, controller.connection, color, brightness)
+        self.events.put(ControllerFound(controller, self._names[key], color, brightness))
         if controller.supported:
             self._spawn(controller)
 

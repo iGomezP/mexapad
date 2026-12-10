@@ -38,3 +38,19 @@ def test_bad_entries_are_skipped(tmp_path):
 
     assert settings.colors == {"aa:bb:cc:dd:ee:ff": ((0, 255, 0), 50)}
     assert settings.idle_minutes == Settings().idle_minutes
+
+
+def test_low_battery_percent_defaults_to_20_and_round_trips(tmp_path):
+    path = tmp_path / "settings.json"
+    assert Settings().low_battery_percent == 20
+
+    save_settings(path, Settings(low_battery_percent=30))
+
+    assert load_settings(path).low_battery_percent == 30
+
+
+def test_low_battery_percent_outside_the_choices_falls_back(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"low_battery_percent": 5}), encoding="utf-8")
+
+    assert load_settings(path).low_battery_percent == 20

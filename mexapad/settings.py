@@ -9,6 +9,9 @@ from mexapad.lightbar import InvalidColorError, Rgb, parse_hex_color
 from mexapad.view_model import color_hex
 
 DEFAULT_IDLE_MINUTES = 10
+# The DS4 reports charge in 10% steps; on battery the lowest reading is 10%.
+LOW_BATTERY_CHOICES = (0, 30, 20, 10)  # 0 = off
+DEFAULT_LOW_BATTERY_PERCENT = 20
 
 
 @dataclass
@@ -17,6 +20,7 @@ class Settings:
     colors: dict[str, tuple[Rgb, int]] = field(default_factory=dict)
     idle_minutes: int = DEFAULT_IDLE_MINUTES
     low_battery_blink: bool = True
+    low_battery_percent: int = DEFAULT_LOW_BATTERY_PERCENT
 
 
 def default_path() -> Path:
@@ -45,6 +49,9 @@ def load_settings(path: Path) -> Settings:
     idle = raw.get("idle_minutes")
     if isinstance(idle, int) and idle >= 0:
         settings.idle_minutes = idle
+    percent = raw.get("low_battery_percent")
+    if percent in LOW_BATTERY_CHOICES and isinstance(percent, int):
+        settings.low_battery_percent = percent
     blink = raw.get("low_battery_blink")
     if isinstance(blink, bool):
         settings.low_battery_blink = blink
@@ -59,6 +66,7 @@ def save_settings(path: Path, settings: Settings) -> None:
         },
         "idle_minutes": settings.idle_minutes,
         "low_battery_blink": settings.low_battery_blink,
+        "low_battery_percent": settings.low_battery_percent,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")

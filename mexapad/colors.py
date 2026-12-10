@@ -10,6 +10,8 @@ from mexapad.lightbar import Rgb, apply_brightness
 
 # A redmean distance under this value is hard to tell apart on a light bar.
 MIN_DISTANCE = 100
+# A light bar at full brightness drains the battery: start new colors dim.
+DEFAULT_BRIGHTNESS = 20
 OFF: Rgb = (0, 0, 0)
 
 PLAYER_COLORS: list[Rgb] = [
@@ -56,10 +58,10 @@ class ColorRegistry:
             return preferred[0]
         for candidate in PLAYER_COLORS:
             if self.used_by_others(key, candidate) is None:
-                self._colors[key] = (candidate, 100)
+                self._colors[key] = (candidate, DEFAULT_BRIGHTNESS)
                 return candidate
         fallback = PLAYER_COLORS[len(self._colors) % len(PLAYER_COLORS)]
-        self._colors[key] = (fallback, 100)
+        self._colors[key] = (fallback, DEFAULT_BRIGHTNESS)
         return fallback
 
     def set(self, key: str, rgb: Rgb, brightness: int) -> None:

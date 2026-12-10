@@ -1,5 +1,8 @@
 import queue
 
+from mexapad.colors import DEFAULT_BRIGHTNESS
+from mexapad.lightbar import apply_brightness
+
 from mexapad.manager import ControllerManager
 from mexapad.worker import ControllerFound, ControllerLost
 
@@ -98,9 +101,12 @@ def test_each_controller_gets_a_distinct_default_color_applied():
 
     h.manager.scan()
 
-    first, second = (worker.colors[0] for worker in h.workers)
+    first, second = (e.color for e in h.drain())
     assert first != second
-    assert [e.color for e in h.drain()] == [first, second]
+    assert [worker.colors[0] for worker in h.workers] == [
+        apply_brightness(first, DEFAULT_BRIGHTNESS),
+        apply_brightness(second, DEFAULT_BRIGHTNESS),
+    ]
 
 
 def test_unchanged_scan_publishes_nothing_new():
@@ -177,7 +183,7 @@ def test_set_color_refuses_colors_used_by_another_controller():
     h = Harness([bt(0x05C4, "111111111111", b"a"), bt(0x05C4, "222222222222", b"b")])
     h.manager.scan()
     first_key = "11:11:11:11:11:11"
-    second_color = h.workers[1].colors[0]
+    second_color = h.drain()[1].color
 
     error = h.manager.set_color(first_key, second_color, 100)
 
@@ -300,3 +306,11 @@ def test_idle_minutes_start_from_settings():
     h.manager.scan()
 
     assert h.workers[0].idle_timeout == 300
+
+
+def test_found_event_carries_the_assigned_brightness():
+    h = Harness([bt(0x05C4, "111111111111", b"a")])
+
+    h.manager.scan()
+
+    assert h.drain()[0].brightness == DEFAULT_BRIGHTNESS

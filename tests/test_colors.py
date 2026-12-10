@@ -1,6 +1,12 @@
 import pytest
 
-from mexapad.colors import PLAYER_COLORS, ColorConflictError, ColorRegistry, color_distance
+from mexapad.colors import (
+    DEFAULT_BRIGHTNESS,
+    PLAYER_COLORS,
+    ColorConflictError,
+    ColorRegistry,
+    color_distance,
+)
 
 RED = (0xFF, 0x3B, 0x3B)
 NEAR_RED = (0xFF, 0x3C, 0x32)
@@ -116,3 +122,11 @@ def test_assign_default_ignores_a_remembered_color_already_taken():
     registry.set("a", (0, 0, 255), 100)
 
     assert registry.assign_default("b", preferred=((0, 0, 250), 100)) != (0, 0, 250)
+
+
+def test_default_colors_start_dim_to_save_battery():
+    registry = ColorRegistry()
+
+    registry.assign_default("a")
+
+    assert registry.color_of("a") == (PLAYER_COLORS[0], DEFAULT_BRIGHTNESS) == (PLAYER_COLORS[0], 20)

@@ -52,3 +52,18 @@ def test_toast_script_escapes_text_for_xml_and_powershell():
 
     assert "Controller &lt;1&gt; &amp; ''you''" in script
     assert "10% left" in script
+
+
+def test_zero_threshold_never_warns():
+    watch = LowBatteryWatch(threshold=0)
+
+    assert watch.check("k", on_battery(0)) is False
+
+
+def test_threshold_can_change_while_running():
+    watch = LowBatteryWatch(threshold=10)
+    assert watch.check("k", on_battery(2)) is False
+
+    watch.threshold = 30
+
+    assert watch.check("k", on_battery(2)) is True
