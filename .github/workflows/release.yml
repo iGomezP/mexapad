@@ -46,7 +46,8 @@ jobs:
       - name: Build the installer
         run: |
           choco install innosetup -y --no-progress
-          iscc "/DAppVersion=$env:VERSION" packaging\mexapad.iss
+          # choco changes PATH for new shells only: call the compiler by its path.
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" packaging\mexapad.iss
 
       - name: Zip the portable copy
         run: Compress-Archive -Path dist\MexaPad -DestinationPath "dist\MexaPad-$env:VERSION-portable.zip"

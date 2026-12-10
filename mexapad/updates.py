@@ -4,7 +4,9 @@ MexaPad asks the GitHub Releases API for the latest published release and,
 if it is newer, offers its page. Drafts and pre-releases are not "latest".
 """
 
+import http.client
 import json
+import logging
 import re
 import threading
 import urllib.request
@@ -12,6 +14,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from mexapad import __version__
+
+log = logging.getLogger(__name__)
 
 # "owner/name" of the public GitHub mirror. Empty: the check is off.
 RELEASES_REPO = ""
@@ -54,7 +58,7 @@ def newer_release(current: str, fetch: Fetch = fetch_json, repo: str = RELEASES_
         return None
     try:
         data = fetch(release_api_url(repo))
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         return None  # offline, rate limited or bad JSON: try again next start
     if not isinstance(data, dict):
         return None
@@ -89,7 +93,11 @@ def start_update_check(
     """Check in the background so a slow network never blocks the window."""
 
     def run() -> None:
-        release = newer_release(current, fetch, repo)
+        try:
+            release = newer_release(current, fetch, repo)
+        except Exception:  # a failed check must stay silent: it is only a hint
+            log.debug("update check failed", exc_info=True)
+            return
         if release is not None:
             post(UpdateFound(release))
 

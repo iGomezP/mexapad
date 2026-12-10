@@ -102,3 +102,40 @@ def test_background_check_posts_only_a_newer_release():
     start_update_check(found.append, "0.2.0", fetch_returning(payload("v0.2.0")), REPO).join(2)
 
     assert found == [UpdateFound(Release("0.2.0", f"https://github.com/{REPO}/releases/tag/v0.2.0"))]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        __import__("http.client").client.BadStatusLine("x"),
+        __import__("http.client").client.IncompleteRead(b""),
+        __import__("http.client").client.RemoteDisconnected(),
+    ],
+)
+def test_broken_http_responses_are_silent(error):
+    def fetch(url):
+        raise error
+
+    assert newer_release("0.1.0", fetch, REPO) is None
+
+
+def test_background_check_never_leaks_an_exception(monkeypatch):
+    import threading
+
+    from mexapad import updates
+
+    leaked = []
+    monkeypatch.setattr(threading, "excepthook", leaked.append)
+    monkeypatch.setattr(updates, "newer_release", lambda *args: 1 / 0)
+    found = []
+
+    updates.start_update_check(found.append, "0.1.0", fetch_returning(payload("v0.2.0")), REPO).join(2)
+
+    assert found == [] and leaked == []
+
+
+def test_release_workflow_calls_inno_setup_by_its_full_path():
+    workflow = (Path(__file__).parents[1] / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+
+    assert r"Inno Setup 6\ISCC.exe" in workflow
+    assert "\n          iscc " not in workflow
