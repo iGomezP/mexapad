@@ -46,6 +46,12 @@ def charge_label(state: ControllerState) -> str:
     return CHARGE_LABELS[state.charge_status]
 
 
+def charge_badge(state: ControllerState) -> tuple[str, bool]:
+    """The badge word, and whether to draw the charging bolt next to it."""
+    on_cable = state.charge_status is not ChargeStatus.ON_BATTERY
+    return CHARGE_LABELS[state.charge_status].removeprefix("⚡ "), on_cable
+
+
 def pressed_summary(state: ControllerState) -> str:
     symbols = [BUTTON_SYMBOLS[button] for button in BUTTON_SYMBOLS if button in state.pressed]
     return " ".join(symbols) or "-"

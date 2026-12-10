@@ -21,7 +21,7 @@ from mexapad.state import STICK_CENTER, Button, ChargeStatus, ControllerState
 from mexapad.view_model import (
     BUTTON_SYMBOLS,
     battery_headline,
-    charge_label,
+    charge_badge,
     color_hex,
     hex_byte,
     level_caption,
@@ -244,6 +244,8 @@ class MexaPadWindow:
         self.battery_fill = self._round_rect(x + 24, y + 148, x + 25, y + 162, 7, fill=GREEN, outline="")
         self.charge_badge = self._round_rect(x + 24, y + 186, x + 168, y + 216, 15, fill=IDLE, outline="")
         self.charge_text = self._text(x + 96, y + 201, "", self.f_body_bold, MUTED, anchor="center")
+        self.charge_bolt = self._bolt(self.canvas, 0, 0, 14, GREEN)
+        self.canvas.itemconfig(self.charge_bolt, state="hidden")
         self.charge_hint = self._text(
             x + 24, y + 236, "", self.f_body, MUTED, width=264
         )
@@ -554,7 +556,8 @@ class MexaPadWindow:
                     self._warn_low_battery(tab)
             elif isinstance(event, ColorApplied) and event.key in self.tabs:
                 tab = self.tabs[event.key]
-                tab.note = (f"Light bar set to {color_hex(event.rgb)} ({tab.brightness}%).", GREEN)
+                shown = color_hex(tab.color) if tab.color else color_hex(event.rgb)
+                tab.note = (f"Light bar set to {shown} at {tab.brightness}%.", GREEN)
                 if event.key == self.selected:
                     self._check_conflict()
             elif isinstance(event, IdleExpired):
@@ -728,7 +731,7 @@ class MexaPadWindow:
             fill=CARD if selected else SIDEBAR_BG, outline=ACCENT if selected else "",
         )
         if tab.color is not None:
-            dot = _mix(tab.color, SIDEBAR_BG, 0.25 + 0.75 * tab.brightness / 100) if tab.brightness else IDLE
+            dot = color_hex(tab.color)  # full hue: dimmed dots looked alike
         else:
             dot = IDLE
         sb.create_oval(26, y + 15, 36, y + 25, fill=dot, outline=BORDER, tags=tag)
@@ -746,11 +749,29 @@ class MexaPadWindow:
             low = not on_cable and tab.state.battery_percent <= self.low_battery.threshold
             color = GREEN if on_cable else RED if low else TEXT
             self._battery_icon(right - 30, y + 14, tab.state.battery_percent, color, tag)
-            text = ("⚡ " if on_cable else "") + f"{tab.state.battery_percent}%"
-            sb.create_text(right, y + 32, text=text, font=self.f_small, fill=GREEN if on_cable else RED if low else MUTED, anchor="ne", tags=tag)
+            label = sb.create_text(
+                right, y + 32, text=f"{tab.state.battery_percent}%", font=self.f_small,
+                fill=GREEN if on_cable else RED if low else MUTED, anchor="ne", tags=tag,
+            )
+            if on_cable:
+                left = sb.bbox(label)[0]
+                self._bolt(sb, left - 10, y + 33, 11, GREEN, tag)
         sb.tag_bind(tag, "<Button-1>", lambda _e: self._select_tab(key))
         sb.tag_bind(tag, "<Enter>", lambda _e: sb.config(cursor="hand2"))
         sb.tag_bind(tag, "<Leave>", lambda _e: sb.config(cursor=""))
+
+    BOLT = [(6, 0), (0, 8), (4.5, 8), (3.5, 14), (10, 5.5), (5.5, 5.5)]  # 10x14, as in Penpot
+
+    def _bolt_points(self, x: float, y: float, height: float) -> list[float]:
+        scale = height / 14
+        return [value for px, py in self.BOLT for value in (x + px * scale, y + py * scale)]
+
+    def _bolt(self, canvas: tk.Canvas, x: float, y: float, height: float, color: str, tag: str = "") -> int:
+        """The charging bolt, drawn as a shape so it looks the same at every size."""
+        return canvas.create_polygon(self._bolt_points(x, y, height), fill=color, outline="", tags=tag)
+
+    def _move_bolt(self, item: int, x: float, y: float, height: float) -> None:
+        self.canvas.coords(item, *self._bolt_points(x, y, height))
 
     def _battery_icon(self, x: int, y: int, percent: int, color: str, tag: str) -> None:
         """A small battery: 28x10 outline, a tip, and a fill that follows the charge."""
@@ -767,6 +788,8 @@ class MexaPadWindow:
             (self.raw_buttons, "--"), (self.pressed_text, "Pressed: -"),
         ):
             self.canvas.itemconfig(item, text=text)
+        self.canvas.itemconfig(self.charge_bolt, state="hidden")
+        self.canvas.coords(self.charge_text, self.battery_card_origin[0] + 96, self.battery_card_origin[1] + 201)
         self._set_bar(self.battery_fill, self.battery_card_origin[0] + 24, 264, 0)
         self._paint_buttons(frozenset())
         self._paint_triggers(0, 0)
@@ -777,7 +800,14 @@ class MexaPadWindow:
         c = self.canvas
         c.itemconfig(self.battery_percent, text=battery_headline(state))
         c.itemconfig(self.battery_level, text=level_caption(state))
-        c.itemconfig(self.charge_text, text=charge_label(state))
+        word, bolt = charge_badge(state)
+        x = self.battery_card_origin[0]
+        c.itemconfig(self.charge_text, text=word)
+        c.coords(self.charge_text, x + (104 if bolt else 96), self.battery_card_origin[1] + 201)
+        if bolt:
+            left = c.bbox(self.charge_text)[0]
+            self._move_bolt(self.charge_bolt, left - 16, self.battery_card_origin[1] + 194, 14)
+        c.itemconfig(self.charge_bolt, state="normal" if bolt else "hidden")
         on_cable = state.charge_status is not ChargeStatus.ON_BATTERY
         c.itemconfig(self.charge_badge, fill=GREEN_BG if on_cable else IDLE)
         c.itemconfig(self.charge_text, fill=GREEN if on_cable else MUTED)
