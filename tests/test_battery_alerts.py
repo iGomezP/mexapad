@@ -78,12 +78,25 @@ def test_toast_script_shows_the_app_icon(tmp_path):
     assert icon.as_uri() in script
 
 
-def test_full_charge_is_announced_once_when_charging_completes():
+def test_full_charge_is_announced_once_when_the_battery_reads_100():
+    # Level 10 on cable already reads 100%; level 11 may come later or never.
     watch = FullChargeWatch()
 
     results = [watch.check("k", state) for state in (on_cable(7), on_cable(10), on_cable(11), on_cable(11))]
 
-    assert results == [False, False, True, False]
+    assert results == [False, True, False, False]
+
+
+def test_full_charge_is_announced_when_level_11_comes_straight_from_charging():
+    watch = FullChargeWatch()
+
+    assert [watch.check("k", on_cable(9)), watch.check("k", on_cable(11))] == [False, True]
+
+
+def test_full_charge_is_not_announced_when_already_at_100_at_start():
+    watch = FullChargeWatch()
+
+    assert [watch.check("k", on_cable(10)), watch.check("k", on_cable(11))] == [False, False]
 
 
 def test_full_charge_is_not_announced_when_already_full_at_start():

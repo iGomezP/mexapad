@@ -34,18 +34,19 @@ class LowBatteryWatch:
 
 
 class FullChargeWatch:
-    """Announce once when a charging controller becomes full."""
+    """Announce once when a charging controller reaches 100% on its cable."""
 
     def __init__(self) -> None:
-        self._last: dict[str, ChargeStatus] = {}
+        self._below_full: dict[str, bool] = {}
 
     def check(self, key: str, state: ControllerState) -> bool:
-        before = self._last.get(key)
-        self._last[key] = state.charge_status
-        return before is ChargeStatus.CHARGING and state.charge_status is ChargeStatus.CHARGED
+        before = self._below_full.get(key, False)
+        self._below_full[key] = state.charging_below_full
+        on_cable = state.charge_status is not ChargeStatus.ON_BATTERY
+        return before and on_cable and not state.charging_below_full
 
     def forget(self, key: str) -> None:
-        self._last.pop(key, None)
+        self._below_full.pop(key, None)
 
 
 def toast_script(title: str, body: str, icon: Path | None = None) -> str:

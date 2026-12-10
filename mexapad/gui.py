@@ -57,7 +57,7 @@ RED_BG = "#2A1719"
 PRESSED = "#2F6BFF"
 IDLE = "#232735"
 ORANGE = "#FF9F1C"  # charging glow, as on a PS4
-GLOW_NOTE = "Charging: the light bar pulses orange. Your color comes back when it is full."
+GLOW_NOTE = "Charging: the light bar pulses orange. Your color comes back at 100%."
 
 PRESETS = [
     "#FF3B3B", "#FF9F1C", "#3DDC84", "#22D3EE",
