@@ -128,3 +128,15 @@ def test_color_write_failure_is_reported_without_disconnecting():
 
     assert WorkerError("Could not set the light bar: write failed") in drain(events)
     assert not session.closed
+
+
+def test_only_latest_pending_color_is_written():
+    session = FakeSession([])
+    worker, events = make_worker([DS4], session)
+
+    worker.step()
+    for rgb in [(1, 1, 1), (2, 2, 2), (3, 3, 3)]:
+        worker.request_color(rgb)
+    worker.step()
+
+    assert session.written == [(3, 3, 3)]

@@ -71,3 +71,11 @@ def build_bluetooth_report(rgb: Rgb) -> bytes:
     crc = zlib.crc32(bytes([BT_OUTPUT_HEADER]) + report[:BT_CRC_INDEX])
     report[BT_CRC_INDEX:] = crc.to_bytes(4, "little")
     return bytes(report)
+
+
+def apply_brightness(rgb: Rgb, percent: int) -> Rgb:
+    """Dim a color. The DS4 has no brightness setting: intensity is the RGB values."""
+    if not 0 <= percent <= 100:
+        raise InvalidColorError(f"Invalid brightness {percent}: expected 0-100")
+    red, green, blue = (round(channel * percent / 100) for channel in rgb)
+    return red, green, blue

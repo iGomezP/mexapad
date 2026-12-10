@@ -3,6 +3,7 @@ import zlib
 import pytest
 
 from mexapad.lightbar import (
+    apply_brightness,
     InvalidColorError,
     build_bluetooth_report,
     build_usb_report,
@@ -63,3 +64,22 @@ def test_parse_hex_color_rejects_invalid_input(text):
 def test_reports_reject_out_of_range_channels(bad):
     with pytest.raises(InvalidColorError, match="0-255"):
         build_usb_report(bad)
+
+
+@pytest.mark.parametrize(
+    ("rgb", "percent", "expected"),
+    [
+        ((0x7C, 0x5C, 0xFF), 100, (0x7C, 0x5C, 0xFF)),
+        ((0x7C, 0x5C, 0xFF), 0, (0, 0, 0)),
+        ((200, 100, 255), 50, (100, 50, 128)),
+        ((255, 255, 255), 10, (26, 26, 26)),
+    ],
+)
+def test_apply_brightness_scales_each_channel(rgb, percent, expected):
+    assert apply_brightness(rgb, percent) == expected
+
+
+@pytest.mark.parametrize("percent", [-1, 101])
+def test_apply_brightness_rejects_out_of_range_percent(percent):
+    with pytest.raises(InvalidColorError, match="0-100"):
+        apply_brightness((1, 2, 3), percent)

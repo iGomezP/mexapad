@@ -24,6 +24,7 @@ class Button(Enum):
 
 
 FULL_LEVEL = 10
+STICK_CENTER = (128, 128)
 
 
 class ChargeStatus(Enum):
@@ -39,6 +40,8 @@ class ControllerState:
     pressed: frozenset[Button]
     l2_analog: int = 0
     r2_analog: int = 0
+    left_stick: tuple[int, int] = STICK_CENTER
+    right_stick: tuple[int, int] = STICK_CENTER
 
     @property
     def battery_percent(self) -> int:

@@ -3,10 +3,13 @@ import pytest
 from mexapad.ds4 import UnsupportedReportError, parse_report
 from mexapad.state import Button, ControllerState
 
+STICK_CENTER = 0x80  # real idle reports carry centered sticks, not zeros
+
 
 def make_bt_report(buttons: int = 0x08, status: int = 0x08) -> list[int]:
     report = [0] * 78
     report[0] = 0x11
+    report[3:7] = [STICK_CENTER] * 4
     report[7] = buttons
     report[32] = status
     return report
@@ -15,6 +18,7 @@ def make_bt_report(buttons: int = 0x08, status: int = 0x08) -> list[int]:
 def make_usb_report(buttons: int = 0x08, status: int = 0x08) -> list[int]:
     report = [0] * 64
     report[0] = 0x01
+    report[1:5] = [STICK_CENTER] * 4
     report[5] = buttons
     report[30] = status
     return report
@@ -146,3 +150,17 @@ def test_analog_triggers_are_reported(transport):
     state = parse_report(make_report(transport, b8=0x40, b9=0xFF))
 
     assert (state.l2_analog, state.r2_analog) == (0x40, 0xFF)
+
+
+@pytest.mark.parametrize("transport", ["usb", "bt"])
+def test_sticks_are_reported_as_x_y_pairs(transport):
+    state = parse_report(make_report(transport, b1=0x00, b2=0xFF, b3=0x80, b4=0x7F))
+
+    assert state.left_stick == (0x00, 0xFF)
+    assert state.right_stick == (0x80, 0x7F)
+
+
+def test_sticks_default_to_center_in_model():
+    state = ControllerState(battery_level=8, is_charging=False, pressed=frozenset())
+
+    assert state.left_stick == state.right_stick == (128, 128)

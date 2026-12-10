@@ -113,14 +113,17 @@ class ControllerWorker:
 
     def _apply_pending_colors(self) -> None:
         assert self._session is not None
+        latest: Rgb | None = None
         while not self._commands.empty():
-            rgb = self._commands.get_nowait()
-            try:
-                self._session.set_lightbar(rgb)
-            except OSError as error:
-                self.events.put(WorkerError(f"Could not set the light bar: {error}"))
-            else:
-                self.events.put(ColorApplied(rgb))
+            latest = self._commands.get_nowait()  # only the newest color matters
+        if latest is None:
+            return
+        try:
+            self._session.set_lightbar(latest)
+        except OSError as error:
+            self.events.put(WorkerError(f"Could not set the light bar: {error}"))
+        else:
+            self.events.put(ColorApplied(latest))
 
     def _read_once(self) -> None:
         assert self._session is not None

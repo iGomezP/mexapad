@@ -18,6 +18,10 @@ REPORT_OFFSETS = {
     BT_REPORT_ID: 2,
 }
 
+LEFT_STICK_X_INDEX = 1
+LEFT_STICK_Y_INDEX = 2
+RIGHT_STICK_X_INDEX = 3
+RIGHT_STICK_Y_INDEX = 4
 BUTTONS_INDEX = 5
 MORE_BUTTONS_INDEX = 6
 SYSTEM_BUTTONS_INDEX = 7
@@ -92,6 +96,8 @@ def parse_report(report: list[int]) -> ControllerState:
         pressed=frozenset(pressed),
         l2_analog=report[L2_ANALOG_INDEX + offset],
         r2_analog=report[R2_ANALOG_INDEX + offset],
+        left_stick=(report[LEFT_STICK_X_INDEX + offset], report[LEFT_STICK_Y_INDEX + offset]),
+        right_stick=(report[RIGHT_STICK_X_INDEX + offset], report[RIGHT_STICK_Y_INDEX + offset]),
     )
 
 
