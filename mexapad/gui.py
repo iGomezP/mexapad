@@ -4,6 +4,7 @@ import ctypes
 import functools
 import sys
 import queue
+import time
 import tkinter as tk
 import webbrowser
 from collections.abc import Callable
@@ -27,6 +28,8 @@ from mexapad.view_model import (
     color_hex,
     hex_byte,
     level_caption,
+    notice_frame,
+    NOTICE_REST_MS,
     pressed_summary,
 )
 from mexapad.worker import (
@@ -59,6 +62,11 @@ RED_BG = "#2A1719"
 PRESSED = "#2F6BFF"
 IDLE = "#232735"
 ORANGE = "#FF9F1C"  # charging glow, as on a PS4
+NOTICE_OUTLINE = "#9D85FF"
+NOTICE_DOT = "#B9A8FF"
+NOTICE_FILL = 0.28  # pill opacity; 0.40 under the mouse
+NOTICE_HOVER_FILL = 0.40
+NOTICE_TICK_MS, NOTICE_REST_TICK_MS = 33, 100
 GLOW_NOTE = "Charging: the light bar pulses orange. Your color comes back at 100%."
 
 PRESETS = [
@@ -194,12 +202,15 @@ class MexaPadWindow:
 
     # ---- drawing helpers -------------------------------------------------
 
-    def _round_rect(self, x1, y1, x2, y2, r, **kwargs):
-        points = [
+    @staticmethod
+    def _round_points(x1, y1, x2, y2, r):
+        return [
             x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
             x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
         ]
-        return self.canvas.create_polygon(points, smooth=True, **kwargs)
+
+    def _round_rect(self, x1, y1, x2, y2, r, **kwargs):
+        return self.canvas.create_polygon(self._round_points(x1, y1, x2, y2, r), smooth=True, **kwargs)
 
     def _text(self, x, y, text, font, fill=TEXT, anchor="nw", **kwargs):
         return self.canvas.create_text(x, y, text=text, font=font, fill=fill, anchor=anchor, **kwargs)
@@ -247,10 +258,7 @@ class MexaPadWindow:
         )
 
         self._text(32, 760, f"MexaPad {__version__} · reads controllers over HID", self.f_small, MUTED, anchor="w")
-        self.update_notice = self._text(
-            WIDTH / 2, 760, "", self.f_body_bold, ACCENT, anchor="center", state="hidden",
-        )
-        self._clickable(self.update_notice, self._open_update)
+        self._draw_update_notice()
         link = self._text(1008, 760, "Zevaken", self.f_body_bold, ACCENT, anchor="e")
         made_by = self._text(c.bbox(link)[0] - 4, 760, "Made by", self.f_body_bold, MUTED, anchor="e")
         for item in (link, made_by):
@@ -555,10 +563,68 @@ class MexaPadWindow:
             self._update_checked = True
             start_update_check(self.events.put)
 
+    def _draw_update_notice(self) -> None:
+        """A pill in the footer that fades in, pulses three times, then rests."""
+        c = self.canvas
+        self.notice_glow = self._round_rect(0, 0, 1, 1, 16, fill=BG, outline="", state="hidden")
+        self.notice_pill = self._round_rect(0, 0, 1, 1, 12, fill=BG, outline="", state="hidden")
+        self.notice_dot = c.create_oval(0, 0, 1, 1, fill=BG, outline="", state="hidden")
+        self.notice_text = self._text(0, 760, "", self.f_body_bold, BG, anchor="w", state="hidden")
+        self.notice_items = (self.notice_glow, self.notice_pill, self.notice_dot, self.notice_text)
+        self._notice_started = 0.0
+        self._notice_hover = False
+        self._notice_job: str | None = None
+        for item in self.notice_items:
+            c.tag_bind(item, "<Button-1>", lambda _e: self._open_update())
+            c.tag_bind(item, "<Enter>", lambda _e: self._hover_notice(True))
+            c.tag_bind(item, "<Leave>", lambda _e: self._hover_notice(False))
+
     def _show_update(self) -> None:
-        shown = self.update is not None and self.manager.settings.check_updates
-        text = f"⬆ MexaPad {self.update.version} is available · Download ↗" if self.update else ""
-        self.canvas.itemconfig(self.update_notice, text=text, state="normal" if shown else "hidden")
+        c = self.canvas
+        if self._notice_job is not None:
+            self.root.after_cancel(self._notice_job)
+            self._notice_job = None
+        if self.update is None or not self.manager.settings.check_updates:
+            for item in self.notice_items:
+                c.itemconfig(item, state="hidden")
+            return
+        text = f"MexaPad {self.update.version} is available · Download ↗"
+        for item in self.notice_items:
+            c.itemconfig(item, state="normal")  # bbox is None while an item is hidden
+        c.itemconfig(self.notice_text, text=text)
+        x1, _, x2, _ = c.bbox(self.notice_text)
+        width, top, bottom = x2 - x1 + 42, 748, 772
+        left = round(WIDTH / 2 - width / 2)
+        # Radii stay under half the height: smoothing flattens the ends otherwise.
+        c.coords(self.notice_glow, *self._round_points(left - 5, top - 5, left + width + 5, bottom + 5, 14))
+        c.coords(self.notice_pill, *self._round_points(left, top, left + width, bottom, 10))
+        c.coords(self.notice_dot, left + 12, 756, left + 20, 764)
+        c.coords(self.notice_text, left + 28, 760)
+        self._notice_started = time.monotonic()
+        self._animate_notice()
+
+    def _hover_notice(self, inside: bool) -> None:
+        self._notice_hover = inside
+        self.canvas.config(cursor="hand2" if inside else "")
+        self._paint_notice()
+
+    def _animate_notice(self) -> None:
+        elapsed = self._paint_notice()
+        tick = NOTICE_TICK_MS if elapsed < NOTICE_REST_MS else NOTICE_REST_TICK_MS
+        self._notice_job = self.root.after(tick, self._animate_notice)
+
+    def _paint_notice(self) -> float:
+        """Draw the notice for the time since it appeared; returns that time in ms."""
+        elapsed = (time.monotonic() - self._notice_started) * 1000
+        frame = notice_frame(elapsed)
+        accent = _hex_to_rgb(ACCENT)
+        fill = _mix(accent, BG, (NOTICE_HOVER_FILL if self._notice_hover else NOTICE_FILL) * frame.fade)
+        c = self.canvas
+        c.itemconfig(self.notice_glow, fill=_mix(accent, BG, frame.glow * frame.fade))
+        c.itemconfig(self.notice_pill, fill=fill, outline=_mix(_hex_to_rgb(NOTICE_OUTLINE), BG, frame.fade))
+        c.itemconfig(self.notice_dot, fill=_mix(_hex_to_rgb(NOTICE_DOT), fill, frame.dot * frame.fade))
+        c.itemconfig(self.notice_text, fill=_mix((255, 255, 255), BG, frame.fade))
+        return elapsed
 
     def _open_update(self) -> None:
         if self.update is not None:

@@ -182,7 +182,7 @@ Auto power off and low battery only matter **on battery, over Bluetooth**. When 
 
 ### Updates
 
-When MexaPad opens, it asks GitHub once for the latest published release. If there is a newer one, the bottom of the window says **"MexaPad x.y.z is available · Download"**. Click it to open the release page, then run the new installer: it updates MexaPad in place and keeps your settings.
+When MexaPad opens, it asks GitHub once for the latest published release. If there is a newer one, a purple pill at the bottom of the window says **"MexaPad x.y.z is available · Download"**. It pulses three times when it appears, then stays with a slowly breathing dot. Click it to open the release page, then run the new installer: it updates MexaPad in place and keeps your settings.
 
 MexaPad **never downloads or installs anything by itself**. The check is one request to `api.github.com` with no personal data; if you're offline it just stays quiet. Turn it off with **Check for updates**.
 

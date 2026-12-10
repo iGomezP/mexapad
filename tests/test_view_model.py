@@ -57,3 +57,39 @@ def test_hex_byte_and_color_formatting():
 )
 def test_charge_badge_splits_the_bolt_from_the_word(level, cable, word, bolt):
     assert charge_badge(make_state(level=level, cable=cable)) == (word, bolt)
+
+
+def test_update_notice_fades_in_without_a_glow_spike():
+    from mexapad.view_model import NOTICE_FADE_MS, notice_frame
+
+    assert notice_frame(0).fade == 0
+    assert notice_frame(NOTICE_FADE_MS / 2).fade == pytest.approx(0.5)
+    assert notice_frame(NOTICE_FADE_MS).fade == 1
+    assert notice_frame(NOTICE_FADE_MS / 2).glow == pytest.approx(notice_frame(NOTICE_FADE_MS).glow)
+
+
+def test_update_notice_pulses_three_times_then_rests():
+    from mexapad.view_model import (
+        NOTICE_FADE_MS,
+        NOTICE_PULSE_MS,
+        NOTICE_PULSE_PEAK,
+        NOTICE_REST_GLOW,
+        notice_frame,
+    )
+
+    peaks = [notice_frame(NOTICE_FADE_MS + NOTICE_PULSE_MS * (i + 0.5)).glow for i in range(3)]
+    after = NOTICE_FADE_MS + NOTICE_PULSE_MS * 3
+
+    assert peaks == pytest.approx([NOTICE_PULSE_PEAK] * 3)
+    assert notice_frame(after + NOTICE_PULSE_MS / 2).glow == pytest.approx(NOTICE_REST_GLOW)
+    assert notice_frame(60_000).glow == pytest.approx(NOTICE_REST_GLOW)
+
+
+def test_update_notice_dot_breathes_only_at_rest():
+    from mexapad.view_model import NOTICE_BREATHE_MS, NOTICE_FADE_MS, NOTICE_PULSE_MS, notice_frame
+
+    rest = NOTICE_FADE_MS + NOTICE_PULSE_MS * 3
+    assert notice_frame(NOTICE_FADE_MS + 100).dot == 1
+    assert notice_frame(rest).dot == pytest.approx(1)
+    assert notice_frame(rest + NOTICE_BREATHE_MS / 2).dot == pytest.approx(0.6)
+    assert notice_frame(rest + NOTICE_BREATHE_MS).dot == pytest.approx(1)
