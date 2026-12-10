@@ -43,3 +43,18 @@ def test_face_buttons_are_reported_as_pressed(buttons_byte, expected):
     state = parse_report(make_bt_report(buttons=buttons_byte))
 
     assert state.pressed == frozenset(expected)
+
+def make_usb_report(buttons: int = 0x08, status: int = 0x08) -> list[int]:
+    report = [0] * 64
+    report[0] = 0x01
+    report[5] = buttons
+    report[30] = status
+    return report
+
+
+def test_usb_report_uses_usb_offsets():
+    state = parse_report(make_usb_report(buttons=0x28, status=0x1B))
+
+    assert state == ControllerState(
+        battery_level=11, is_charging=True, pressed=frozenset({Button.CROSS})
+    )
