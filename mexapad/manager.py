@@ -12,6 +12,7 @@ from typing import Protocol
 from mexapad.colors import ColorConflictError, ColorRegistry
 from mexapad.discovery import DiscoveredController, discover
 from mexapad.lightbar import Rgb, apply_brightness
+from mexapad.settings import Settings
 from mexapad.view_model import color_hex
 from mexapad.worker import ControllerFound, ControllerLost
 
@@ -39,6 +40,8 @@ class ControllerManager:
         make_worker: Callable[[str, dict, queue.Queue], Worker],
         start_worker: Callable[[Worker], None] = start_thread,
         disconnect: Callable[[str], None] | None = None,
+        settings: Settings | None = None,
+        save_settings: Callable[[Settings], None] | None = None,
     ) -> None:
         self.events = events
         self._enumerate_devices = enumerate_devices
@@ -51,7 +54,8 @@ class ControllerManager:
         self._workers: dict[str, Worker] = {}
         self._names: dict[str, str] = {}
         self.colors = ColorRegistry()
-        self.idle_minutes = 0
+        self.settings = settings or Settings(idle_minutes=0)
+        self._save_settings = save_settings
 
     def name_of(self, key: str) -> str:
         return self._names[key]
@@ -79,6 +83,7 @@ class ControllerManager:
         if problem is not None:
             return problem
         self.colors.set(key, rgb, brightness)
+        self._remember(key, rgb, brightness)
         if key in self._workers:
             self._workers[key].request_color(apply_brightness(rgb, brightness))
         return None
@@ -112,11 +117,30 @@ class ControllerManager:
         shown = apply_brightness(rgb, brightness) if brightness else rgb
         self._workers[key].request_identify(shown)
 
+    @property
+    def idle_minutes(self) -> int:
+        return self.settings.idle_minutes
+
     def set_idle_minutes(self, minutes: int) -> None:
         """Power off Bluetooth controllers left alone this long; 0 turns it off."""
-        self.idle_minutes = minutes
+        self.settings.idle_minutes = minutes
         for worker in self._workers.values():
             worker.set_idle_timeout(minutes * 60)
+        self.save_settings()
+
+    def save_settings(self) -> None:
+        if self._save_settings is None:
+            return
+        try:
+            self._save_settings(self.settings)
+        except OSError:
+            pass  # preferences are a convenience: never break the session
+
+    def _remember(self, key: str, rgb: Rgb, brightness: int) -> None:
+        mac = self._controllers[key].mac if key in self._controllers else None
+        if mac is not None:
+            self.settings.colors[mac] = (rgb, brightness)
+            self.save_settings()
 
     def power_off(self, key: str) -> str | None:
         """Turn a Bluetooth controller off, or return why it cannot be."""
@@ -150,7 +174,8 @@ class ControllerManager:
         key = controller.key
         self._controllers[key] = controller
         self._names[key] = self._free_name(key)
-        color = self.colors.assign_default(key) if controller.supported else None
+        remembered = self.settings.colors.get(controller.mac) if controller.mac else None
+        color = self.colors.assign_default(key, remembered) if controller.supported else None
         # Announce first, so the UI knows the controller before its first state.
         self.events.put(ControllerFound(controller, self._names[key], color))
         if controller.supported:

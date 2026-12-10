@@ -48,9 +48,12 @@ class ColorRegistry:
     def color_of(self, key: str) -> tuple[Rgb, int] | None:
         return self._colors.get(key)
 
-    def assign_default(self, key: str) -> Rgb:
+    def assign_default(self, key: str, preferred: tuple[Rgb, int] | None = None) -> Rgb:
         if key in self._colors:
             return self._colors[key][0]
+        if preferred is not None and self.used_by_others(key, preferred[0]) is None:
+            self._colors[key] = preferred
+            return preferred[0]
         for candidate in PLAYER_COLORS:
             if self.used_by_others(key, candidate) is None:
                 self._colors[key] = (candidate, 100)

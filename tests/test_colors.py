@@ -102,3 +102,17 @@ def test_used_by_others_lists_owners_of_near_colors():
     assert registry.used_by_others("a", NEAR_RED) == "b"
     assert registry.used_by_others("a", ORANGE) is None
     assert registry.used_by_others("b", NEAR_RED) is None
+
+
+def test_assign_default_prefers_a_free_remembered_color():
+    registry = ColorRegistry()
+
+    assert registry.assign_default("a", preferred=((0, 0, 255), 40)) == (0, 0, 255)
+    assert registry.color_of("a") == ((0, 0, 255), 40)
+
+
+def test_assign_default_ignores_a_remembered_color_already_taken():
+    registry = ColorRegistry()
+    registry.set("a", (0, 0, 255), 100)
+
+    assert registry.assign_default("b", preferred=((0, 0, 250), 100)) != (0, 0, 250)

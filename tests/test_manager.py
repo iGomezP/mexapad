@@ -39,12 +39,14 @@ class FakeWorker:
 
 
 class Harness:
-    def __init__(self, devices, usb_macs=None):
+    def __init__(self, devices, usb_macs=None, settings=None):
         self.devices = devices
         self.usb_macs = usb_macs or {}
         self.mac_reads = 0
         self.disconnected = []
         self.disconnect_error = None
+        self.saved = []
+        extra = {"settings": settings, "save_settings": self.saved.append} if settings else {}
         self.workers = []
         self.events = queue.Queue()
         self.manager = ControllerManager(
@@ -54,6 +56,7 @@ class Harness:
             make_worker=self.make_worker,
             start_worker=lambda worker: None,
             disconnect=self.disconnect,
+            **extra,
         )
 
     def disconnect(self, mac):
@@ -265,3 +268,35 @@ def test_idle_timeout_reaches_current_and_new_workers():
     h.manager.scan()
 
     assert [w.idle_timeout for w in h.workers] == [900, 900]
+
+
+def make_saved(colors=None, idle=10):
+    from mexapad.settings import Settings
+
+    return Settings(colors=colors or {}, idle_minutes=idle)
+
+
+def test_connected_controller_gets_its_remembered_color():
+    h = Harness([bt(0x05C4, "111111111111", b"a")], settings=make_saved({"11:11:11:11:11:11": ((0, 0, 255), 50)}))
+
+    h.manager.scan()
+
+    assert h.workers[0].colors == [(0, 0, 128)]
+
+
+def test_applied_colors_and_idle_minutes_are_saved():
+    h = Harness([bt(0x05C4, "111111111111", b"a")], settings=make_saved())
+    h.manager.scan()
+
+    h.manager.set_color("11:11:11:11:11:11", (0, 0, 255), 50)
+    h.manager.set_idle_minutes(30)
+
+    assert h.saved[-1].colors == {"11:11:11:11:11:11": ((0, 0, 255), 50)}
+    assert h.saved[-1].idle_minutes == 30
+
+
+def test_idle_minutes_start_from_settings():
+    h = Harness([bt(0x05C4, "111111111111", b"a")], settings=make_saved(idle=5))
+    h.manager.scan()
+
+    assert h.workers[0].idle_timeout == 300

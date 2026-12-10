@@ -36,7 +36,6 @@ WIDTH, HEIGHT = 1040, 780
 POLL_MS = 30
 SCAN_MS = 1500
 IDLE_CHOICES = [0, 5, 10, 15, 30, 60]  # minutes; 0 = never
-DEFAULT_IDLE_MINUTES = 10
 SIGNATURE_URL = "https://zevaken.com/en/"
 
 BG = "#0F1117"
@@ -152,9 +151,7 @@ class MexaPadWindow:
 
             manager_factory = build_manager
         self.manager = manager_factory(self.events)
-        self.manager.set_idle_minutes(DEFAULT_IDLE_MINUTES)
         self.low_battery = LowBatteryWatch()
-        self.low_battery_blink = True
 
         self._draw_static()
         self._select_color(DEFAULT_COLOR)
@@ -456,11 +453,12 @@ class MexaPadWindow:
     def _warn_low_battery(self, tab: Tab) -> None:
         percent = tab.state.battery_percent if tab.state else LOW_BATTERY_PERCENT
         show_toast(f"{tab.name} battery low", f"{percent}% left. Plug it in to charge.")
-        if self.low_battery_blink:
+        if self.manager.settings.low_battery_blink:
             self.manager.identify(tab.controller.key)
 
     def _toggle_blink(self) -> None:
-        self.low_battery_blink = not self.low_battery_blink
+        self.manager.settings.low_battery_blink = not self.manager.settings.low_battery_blink
+        self.manager.save_settings()
         self._draw_sidebar()
 
     def _cycle_idle(self) -> None:
@@ -627,7 +625,7 @@ class MexaPadWindow:
             "idle", self._cycle_idle,
         )
         self._setting_row(
-            top + 88, "LOW BATTERY", "Notify + blink" if self.low_battery_blink else "Notify only",
+            top + 88, "LOW BATTERY", "Notify + blink" if self.manager.settings.low_battery_blink else "Notify only",
             "blink", self._toggle_blink,
         )
 
