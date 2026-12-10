@@ -27,6 +27,10 @@ class FakeWorker:
         self.colors = []
         self.identified = []
         self.idle_timeout = 0
+        self.glow = None
+
+    def set_charging_glow(self, enabled):
+        self.glow = enabled
 
     def set_idle_timeout(self, seconds):
         self.idle_timeout = seconds
@@ -314,3 +318,16 @@ def test_found_event_carries_the_assigned_brightness():
     h.manager.scan()
 
     assert h.drain()[0].brightness == DEFAULT_BRIGHTNESS
+
+
+def test_charging_glow_reaches_current_and_new_workers_and_is_saved():
+    h = Harness([bt(0x05C4, "111111111111", b"a")], settings=make_saved())
+    h.manager.scan()
+    assert h.workers[0].glow is True
+
+    h.manager.set_charging_glow(False)
+    h.devices = h.devices + [bt(0x05C4, "222222222222", b"b")]
+    h.manager.scan()
+
+    assert [w.glow for w in h.workers] == [False, False]
+    assert h.saved[-1].charging_glow is False

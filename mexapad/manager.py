@@ -26,6 +26,7 @@ class Worker(Protocol):
 
     def stop(self) -> None: ...
     def set_idle_timeout(self, seconds: float) -> None: ...
+    def set_charging_glow(self, enabled: bool) -> None: ...
     def request_color(self, rgb: Rgb) -> None: ...
     def request_identify(self, rgb: Rgb) -> None: ...
 
@@ -132,6 +133,13 @@ class ControllerManager:
             worker.set_idle_timeout(minutes * 60)
         self.save_settings()
 
+    def set_charging_glow(self, enabled: bool) -> None:
+        """Pulse the light bar orange while a controller charges."""
+        self.settings.charging_glow = enabled
+        for worker in self._workers.values():
+            worker.set_charging_glow(enabled)
+        self.save_settings()
+
     def save_settings(self) -> None:
         if self._save_settings is None:
             return
@@ -211,6 +219,7 @@ class ControllerManager:
         worker = self._make_worker(key, controller.preferred, self.events)
         self._workers[key] = worker
         worker.set_idle_timeout(self.idle_minutes * 60)
+        worker.set_charging_glow(self.settings.charging_glow)
         self._start_worker(worker)
         current = self.colors.color_of(key)
         if current is not None:

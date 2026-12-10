@@ -40,6 +40,8 @@ So I built the tool I was missing: **light, driver-free, and focused on the cont
 | 🎨 | **Distinct colors** | Each controller gets its own color, starting at 10% brightness to save battery. A color another controller already uses is locked |
 | ✦ | **Blink to find** | Blinks the selected controller's light bar for two seconds |
 | ⏻ | **Power off** | Turn a Bluetooth controller off from the app, or automatically after 5–60 idle minutes. Stick drift and trigger noise don't keep it awake |
+| 🟠 | **Charging glow** | While a controller charges, its light bar pulses orange like on a PS4, and your color comes back when it's full |
+| 🔔 | **Full charge** | One Windows notification when a charging controller reaches 100% |
 | 🪫 | **Low battery** | A Windows notification, plus an optional light bar blink, at 30%, 20% or 10%. You pick the level |
 | 💾 | **Remembers** | Each controller's color and brightness (by its MAC address) and your preferences |
 | 🔁 | **Plug and forget** | Finds controllers on its own and reconnects when they drop or switch between cable and Bluetooth |
@@ -105,6 +107,15 @@ Click **Blink to find ✦**: that controller's light bar blinks for two seconds.
 - **Power off** turns off the selected controller. It only works over Bluetooth: on a cable, USB keeps powering the controller.
 - **Auto power off** (sidebar) turns a controller off after the idle time you choose. Leave the window open for this to work.
 
+### Settings
+
+The settings in the sidebar apply to **all controllers**. Auto power off and the low battery warning only matter on battery, over Bluetooth: when every controller is plugged in, they dim and a note explains why. Your choices stay saved.
+
+### Charging
+
+- **Pulse orange while charging:** the light bar pulses orange while the controller charges, then returns to your color when it's full. Without MexaPad the DS4 just turns its light bar off when the charge completes; MexaPad sets your color again either way.
+- **Notify when fully charged:** one notification each time a charging controller reaches 100%.
+
 ### Low battery alerts
 
 Choose the level in **Low battery** (sidebar): *Off*, *30%*, *20%* or *10%*. When a controller on battery reaches it, you get one Windows notification per discharge. With **Blink the light bar too**, the light bar also blinks so you notice it mid-game.
@@ -133,11 +144,6 @@ Settings live in `%APPDATA%\MexaPad\settings.json`, and the debug log goes next 
 
 ## Roadmap
 
-### Next up
-
-- **Charging glow:** while a controller charges, its light bar pulses orange, like a PS4 in rest mode, and goes back to your color when it's full.
-- **Full charge notification:** one notification when a controller reaches 100%.
-
 ### DualSense support (PS5)
 
 The app is already split so a new controller is a new protocol module. Here is the plan, so it doesn't get lost:
@@ -146,7 +152,7 @@ The app is already split so a new controller is a new protocol module. Here is t
 2. **Battery mapping.** The DualSense reports its level and charge state in one status byte. Map it to the same `ControllerState`, so the battery card, the alerts and the auto power off work as they are.
 3. **Light bar.** Build its output report: `0x02` over USB, `0x31` over Bluetooth with a CRC-32, the same idea as the DS4.
 4. **Identity.** Read the MAC over USB (feature report `0x09`) so cable and Bluetooth merge into one tab, like the DS4.
-5. **Charging glow and full charge notification** for the DualSense too.
+5. **Charging glow and full charge notification** for the DualSense too: they already work for the DS4.
 6. **Test on real hardware** before calling it supported. The report layouts come from public documentation and the Linux `hid-playstation` driver, and each one is checked against a real controller.
 
 ### Ideas for later

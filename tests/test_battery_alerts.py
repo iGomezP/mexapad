@@ -1,4 +1,4 @@
-from mexapad.battery_alerts import LowBatteryWatch, toast_script
+from mexapad.battery_alerts import FullChargeWatch, LowBatteryWatch, toast_script
 from mexapad.state import ControllerState
 
 
@@ -76,3 +76,25 @@ def test_toast_script_shows_the_app_icon(tmp_path):
 
     assert 'placement="appLogoOverride"' in script
     assert icon.as_uri() in script
+
+
+def test_full_charge_is_announced_once_when_charging_completes():
+    watch = FullChargeWatch()
+
+    results = [watch.check("k", state) for state in (on_cable(7), on_cable(10), on_cable(11), on_cable(11))]
+
+    assert results == [False, False, True, False]
+
+
+def test_full_charge_is_not_announced_when_already_full_at_start():
+    watch = FullChargeWatch()
+
+    assert [watch.check("k", on_cable(11)), watch.check("k", on_cable(11))] == [False, False]
+
+
+def test_full_charge_is_announced_again_after_the_next_charge():
+    watch = FullChargeWatch()
+    for state in (on_cable(9), on_cable(11), on_battery(8), on_cable(9)):
+        watch.check("k", state)
+
+    assert watch.check("k", on_cable(11)) is True

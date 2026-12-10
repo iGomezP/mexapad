@@ -1,6 +1,7 @@
 """Background loop that owns one controller's HID session and publishes events."""
 
 import logging
+import math
 import queue
 import threading
 import time
@@ -12,7 +13,7 @@ from mexapad.discovery import DiscoveredController
 from mexapad.ds4 import UnsupportedReportError, parse_report, raw_fields
 from mexapad.idle import IdleTracker
 from mexapad.lightbar import Rgb
-from mexapad.state import ControllerState
+from mexapad.state import ChargeStatus, ControllerState
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +22,18 @@ NO_FLASH = (0, 0)
 # Light on/off time in units of 10 ms: a quick blink that is easy to spot.
 IDENTIFY_FLASH = (25, 25)
 IDENTIFY_SECONDS = 2.0
+# Charging glow: a slow orange pulse, like a PS4 charging a controller in rest mode.
+GLOW_COLOR = (255, 96, 0)
+GLOW_PERIOD_S = 3.0
+GLOW_STEP_S = 0.1  # ten light bar writes per second at most
+GLOW_MIN, GLOW_MAX = 0.05, 0.5
+
+
+def glow_color(now: float) -> Rgb:
+    wave = 0.5 - 0.5 * math.cos(2 * math.pi * now / GLOW_PERIOD_S)
+    level = GLOW_MIN + (GLOW_MAX - GLOW_MIN) * wave
+    r, g, b = GLOW_COLOR
+    return (round(r * level), round(g * level), round(b * level))
 
 
 class Session(Protocol):
@@ -96,6 +109,11 @@ class ControllerWorker:
         self._session: Session | None = None
         self._restore: tuple[float, Rgb] | None = None
         self._idle = IdleTracker(0)
+        self._color: Rgb | None = None  # the last color the user applied
+        self._charge: ChargeStatus | None = None
+        self._glow_enabled = False
+        self._glowing = False
+        self._next_glow = 0.0
 
     def request_color(self, rgb: Rgb) -> None:
         self._commands.put(("color", rgb))
@@ -105,6 +123,9 @@ class ControllerWorker:
 
     def set_idle_timeout(self, seconds: float) -> None:
         self._idle.timeout_s = seconds  # a single float: safe across threads
+
+    def set_charging_glow(self, enabled: bool) -> None:
+        self._glow_enabled = enabled  # a single bool: safe across threads
 
     def stop(self) -> None:
         self._stop.set()
@@ -144,6 +165,7 @@ class ControllerWorker:
             else:
                 identify = rgb
         if color is not None:
+            self._color = color
             if self._write(color, NO_FLASH):
                 self.events.put(ColorApplied(self.key, color))
             if self._restore is not None:
@@ -181,9 +203,27 @@ class ControllerWorker:
             return
         buttons, status = raw_fields(report)
         self.events.put(StateUpdated(self.key, state, raw_buttons=buttons, raw_status=status))
+        self._follow_charge(state.charge_status)
         if self._idle.update(state, self._clock()):
             log.debug("%s idle for %s s", self.key, self._idle.timeout_s)
             self.events.put(IdleExpired(self.key))
+
+    def _follow_charge(self, status: ChargeStatus) -> None:
+        changed = self._charge is not None and status is not self._charge
+        self._charge = status
+        if self._restore is not None:
+            return  # Blink to find owns the light bar for now
+        if self._glow_enabled and status is ChargeStatus.CHARGING:
+            now = self._clock()
+            if not self._glowing or now >= self._next_glow:
+                self._glowing = True
+                self._next_glow = now + GLOW_STEP_S
+                self._write(glow_color(now), NO_FLASH)
+        elif self._glowing or changed:
+            # The DS4 turns its light bar off when charging completes: set it again.
+            self._glowing = False
+            if self._color is not None:
+                self._write(self._color, NO_FLASH)
 
     def _close_session(self) -> None:
         if self._session is not None:

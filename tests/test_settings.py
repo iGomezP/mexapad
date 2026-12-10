@@ -54,3 +54,13 @@ def test_low_battery_percent_outside_the_choices_falls_back(tmp_path):
     path.write_text(json.dumps({"low_battery_percent": 5}), encoding="utf-8")
 
     assert load_settings(path).low_battery_percent == 20
+
+
+def test_charging_preferences_default_on_and_round_trip(tmp_path):
+    path = tmp_path / "settings.json"
+    assert (Settings().charging_glow, Settings().notify_full) == (True, True)
+
+    save_settings(path, Settings(charging_glow=False, notify_full=False))
+
+    loaded = load_settings(path)
+    assert (loaded.charging_glow, loaded.notify_full) == (False, False)

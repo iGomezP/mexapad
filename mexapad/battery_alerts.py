@@ -1,4 +1,4 @@
-"""Warn once per discharge when a controller's battery runs low."""
+"""Battery notifications: low battery once per discharge, full once per charge."""
 
 import subprocess
 import sys
@@ -6,7 +6,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from mexapad.resources import ICON_PNG
-from mexapad.state import ControllerState
+from mexapad.state import ChargeStatus, ControllerState
 
 LOW_BATTERY_PERCENT = 20
 # Show toasts as Windows PowerShell: an app id every Windows install knows.
@@ -31,6 +31,21 @@ class LowBatteryWatch:
 
     def forget(self, key: str) -> None:
         self._warned.discard(key)
+
+
+class FullChargeWatch:
+    """Announce once when a charging controller becomes full."""
+
+    def __init__(self) -> None:
+        self._last: dict[str, ChargeStatus] = {}
+
+    def check(self, key: str, state: ControllerState) -> bool:
+        before = self._last.get(key)
+        self._last[key] = state.charge_status
+        return before is ChargeStatus.CHARGING and state.charge_status is ChargeStatus.CHARGED
+
+    def forget(self, key: str) -> None:
+        self._last.pop(key, None)
 
 
 def toast_script(title: str, body: str, icon: Path | None = None) -> str:

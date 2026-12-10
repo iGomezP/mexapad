@@ -188,3 +188,65 @@ def test_light_bar_writes_are_logged(caplog):
     worker.step()
 
     assert "k light bar #010203 flash (0, 0)" in caplog.text
+
+
+CHARGING = 0x17  # cable + level 7
+CHARGED = 0x1B  # cable + level 11
+
+
+def run_reports(worker, clock, statuses, color=(1, 2, 3), step_s=0.5):
+    worker.step()  # connect
+    worker.request_color(color)
+    for i, _status in enumerate(statuses):
+        clock.now = i * step_s
+        worker.step()
+
+
+def test_color_is_written_again_when_charging_completes():
+    # The DS4 turns its own light bar off when the battery is full.
+    clock = Clock()
+    session = FakeSession([bt_report(status=CHARGING), bt_report(status=CHARGED)])
+    worker, _events = make_worker(session, clock)
+
+    run_reports(worker, clock, [CHARGING, CHARGED])
+
+    assert session.written == [((1, 2, 3), (0, 0)), ((1, 2, 3), (0, 0))]
+
+
+def test_charging_glow_pulses_orange_then_restores_the_color():
+    clock = Clock()
+    session = FakeSession([bt_report(status=CHARGING)] * 3 + [bt_report(status=CHARGED)])
+    worker, _events = make_worker(session, clock)
+    worker.set_charging_glow(True)
+
+    run_reports(worker, clock, [CHARGING] * 3 + [CHARGED])
+
+    glow = [rgb for rgb, _flash in session.written[1:-1]]
+    assert glow and all(r > g and b == 0 for r, g, b in glow)
+    assert len(set(glow)) > 1  # it pulses, not a fixed orange
+    assert session.written[-1] == ((1, 2, 3), (0, 0))
+
+
+def test_no_glow_while_on_battery():
+    clock = Clock()
+    session = FakeSession([bt_report()] * 3)
+    worker, _events = make_worker(session, clock)
+    worker.set_charging_glow(True)
+
+    run_reports(worker, clock, [0x08] * 3)
+
+    assert session.written == [((1, 2, 3), (0, 0))]
+
+
+def test_turning_the_glow_off_while_charging_restores_the_color():
+    clock = Clock()
+    session = FakeSession([bt_report(status=CHARGING)] * 3)
+    worker, _events = make_worker(session, clock)
+    worker.set_charging_glow(True)
+
+    run_reports(worker, clock, [CHARGING] * 2)
+    worker.set_charging_glow(False)
+    clock.now = 5
+    worker.step()
+
+    assert session.written[-1] == ((1, 2, 3), (0, 0))

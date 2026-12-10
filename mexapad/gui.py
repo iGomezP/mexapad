@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from tkinter import font as tkfont
 
-from mexapad.battery_alerts import LowBatteryWatch, show_toast
+from mexapad.battery_alerts import FullChargeWatch, LowBatteryWatch, show_toast
 from mexapad.colors import MIN_DISTANCE, color_distance
 from mexapad.discovery import DiscoveredController, Generation
 from mexapad.lightbar import Rgb, apply_brightness
@@ -56,6 +56,8 @@ RED = "#FF5C5C"
 RED_BG = "#2A1719"
 PRESSED = "#2F6BFF"
 IDLE = "#232735"
+ORANGE = "#FF9F1C"  # charging glow, as on a PS4
+GLOW_NOTE = "Charging: the light bar pulses orange. Your color comes back when it is full."
 
 PRESETS = [
     "#FF3B3B", "#FF9F1C", "#3DDC84", "#22D3EE",
@@ -114,6 +116,13 @@ def _mix(rgb: Rgb, base: str, alpha: float) -> str:
     return color_hex(tuple(round(c * alpha + b * (1 - alpha)) for c, b in zip(rgb, under)))  # type: ignore[arg-type]
 
 
+def _tone(enabled: bool) -> Callable[[str], str]:
+    """Colors for a sidebar control: as they are, or dimmed when it is off."""
+    if enabled:
+        return lambda color: color
+    return lambda color: _mix(_hex_to_rgb(color), SIDEBAR_BG, 0.3)
+
+
 def _fade(color: str) -> str:
     """Mix a color halfway into the card background (Tk has no alpha)."""
     rgb, card = _hex_to_rgb(color), _hex_to_rgb(CARD)
@@ -166,6 +175,7 @@ class MexaPadWindow:
             manager_factory = build_manager
         self.manager = manager_factory(self.events)
         self.low_battery = LowBatteryWatch(self.manager.settings.low_battery_percent)
+        self.full_charge = FullChargeWatch()
 
         self._draw_static()
         self._select_color(DEFAULT_COLOR)
@@ -391,8 +401,11 @@ class MexaPadWindow:
         selected_hex = color_hex(self.selected_color)
         # The real light bar is still bright at 20%; a literal preview would look black.
         preview = _mix(self.selected_color, CARD, 0.25 + 0.75 * self.brightness / 100) if self.brightness else IDLE
+        label = f"{selected_hex} · {self.brightness}%"
+        if self._glowing():
+            preview, label = _mix(_hex_to_rgb(ORANGE), CARD, 0.7), "Charging glow · pulsing"
         self.canvas.itemconfig(self.preview, fill=preview)
-        self.canvas.itemconfig(self.color_label, text=f"{selected_hex} · {self.brightness}%")
+        self.canvas.itemconfig(self.color_label, text=label)
         used = self.manager.used_colors(self.selected) if self.selected else []
         for color, (dot, badge, badge_text) in self.preset_items.items():
             selected = color == selected_hex
@@ -430,8 +443,18 @@ class MexaPadWindow:
         self.canvas.itemconfig(self.apply_label, fill="#FFFFFF" if self.apply_enabled else MUTED)
         if problem is not None:
             self._note(f"{problem}. Pick a different color so you can tell them apart.", RED, remember=False)
+        elif self._glowing():
+            self._note(GLOW_NOTE, ORANGE, remember=False)
         elif tab is not None:
             self._note(*tab.note, remember=False)
+
+    def _glowing(self) -> bool:
+        """Whether the selected controller's light bar is pulsing orange right now."""
+        tab = self.tabs.get(self.selected or "")
+        return (
+            tab is not None and tab.state is not None and self.manager.settings.charging_glow
+            and tab.state.charge_status is ChargeStatus.CHARGING
+        )
 
     def _show_brightness(self) -> None:
         knob_x = self.slider_left + (self.slider_right - self.slider_left) * self.brightness / 100
@@ -499,6 +522,16 @@ class MexaPadWindow:
         self.manager.save_settings()
         self._draw_sidebar()
 
+    def _toggle_glow(self) -> None:
+        self.manager.set_charging_glow(not self.manager.settings.charging_glow)
+        self._draw_sidebar()
+        self._show_color()
+
+    def _toggle_notify_full(self) -> None:
+        self.manager.settings.notify_full = not self.manager.settings.notify_full
+        self.manager.save_settings()
+        self._draw_sidebar()
+
     def _set_idle(self, minutes: int) -> None:
         self.manager.set_idle_minutes(minutes)
         self._draw_sidebar()
@@ -538,6 +571,7 @@ class MexaPadWindow:
             elif isinstance(event, ControllerLost):
                 self.tabs.pop(event.key, None)
                 self.low_battery.forget(event.key)
+                self.full_charge.forget(event.key)
                 if self.selected == event.key:
                     self.selected = None
                     self._show_selected()
@@ -554,6 +588,8 @@ class MexaPadWindow:
                     self._show_state(event.state, *tab.raw)
                 if self.low_battery.check(event.key, event.state):
                     self._warn_low_battery(tab)
+                if self.full_charge.check(event.key, event.state) and self.manager.settings.notify_full:
+                    show_toast(f"{tab.name} is fully charged", "100% on cable. You can unplug it.")
             elif isinstance(event, ColorApplied) and event.key in self.tabs:
                 tab = self.tabs[event.key]
                 shown = color_hex(tab.color) if tab.color else color_hex(event.rgb)
@@ -661,36 +697,70 @@ class MexaPadWindow:
             y += 12
         self._draw_settings()
 
+    def _all_on_cable(self) -> bool:
+        """True when every readable controller is plugged in: the settings below
+        only act on battery, over Bluetooth."""
+        readable = [tab for tab in self.tabs.values() if tab.controller.supported]
+        return bool(readable) and all(tab.controller.usb is not None for tab in readable)
+
     def _draw_settings(self) -> None:
-        top = HEIGHT - 208
+        settings = self.manager.settings
+        on = not self._all_on_cable()
+        top = HEIGHT - 276
         self.sidebar.create_line(24, top, SIDEBAR_WIDTH - 24, top, fill=BORDER)
+        self.sidebar.create_text(
+            24, top + 16, text="SETTINGS · ALL CONTROLLERS", font=self.f_label, fill=ACCENT, anchor="nw",
+        )
         self._dropdown(
-            top + 16, "AUTO POWER OFF", "idle",
+            top + 40, "AUTO POWER OFF", "idle",
             [(f"After {m} min idle" if m else "Never", m) for m in IDLE_CHOICES],
-            self.manager.idle_minutes, self._set_idle,
+            self.manager.idle_minutes, self._set_idle, on,
         )
         self._dropdown(
-            top + 84, "LOW BATTERY", "low",
+            top + 108, "LOW BATTERY", "low",
             [(f"Warn at {p}%" if p else "Off", p) for p in LOW_BATTERY_CHOICES],
-            self.manager.settings.low_battery_percent, self._set_low_battery,
+            settings.low_battery_percent, self._set_low_battery, on,
         )
-        self._checkbox(top + 154, "Blink the light bar too", self.manager.settings.low_battery_blink, "blink", self._toggle_blink)
+        self._checkbox(top + 178, "Blink the light bar too", settings.low_battery_blink, "blink", self._toggle_blink, on)
+        self._checkbox(top + 206, "Pulse orange while charging", settings.charging_glow, "glow", self._toggle_glow)
+        self._checkbox(top + 234, "Notify when fully charged", settings.notify_full, "full", self._toggle_notify_full)
+        if not on:
+            self._draw_cable_notice(top + 56)
+
+    def _draw_cable_notice(self, y: int) -> None:
+        sb = self.sidebar
+        x1, x2, y2, r = 20, SIDEBAR_WIDTH - 20, y + 112, 10
+        sb.create_polygon(
+            [x1 + r, y, x2 - r, y, x2, y, x2, y + r, x2, y2 - r, x2, y2,
+             x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y + r, x1, y],
+            smooth=True, fill="#1D2130", outline=BORDER,
+        )
+        sb.create_text(30, y + 14, text="🔌 All controllers on cable", font=self.f_label, fill=TEXT, anchor="nw")
+        sb.create_text(
+            32, y + 38, font=self.f_small, fill=MUTED, anchor="nw", width=x2 - x1 - 24,
+            text="Auto power off and low battery warnings only work on battery, over Bluetooth. "
+                 "Your choices stay saved.",
+        )
 
     def _dropdown(
         self, y: int, label: str, tag: str, options: list[tuple[str, int]],
-        current: int, on_pick: Callable[[int], None],
+        current: int, on_pick: Callable[[int], None], enabled: bool = True,
     ) -> None:
         sb = self.sidebar
-        sb.create_text(24, y, text=label, font=self.f_label, fill=MUTED, anchor="nw")
+        tone = _tone(enabled)
+        tag = tag if enabled else f"{tag}-off"  # old bindings stay on the live tag
+        sb.create_text(24, y, text=label, font=self.f_label, fill=tone(MUTED), anchor="nw")
         x1, y1, x2, y2, r = 24, y + 22, SIDEBAR_WIDTH - 24, y + 50, 14
         sb.create_polygon(
             [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
              x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1],
-            smooth=True, fill=IDLE, outline=BORDER, tags=tag,
+            smooth=True, fill=tone(IDLE), outline=tone(BORDER), tags=tag,
         )
         value = next((text for text, option in options if option == current), str(current))
-        sb.create_text(x1 + 14, (y1 + y2) / 2, text=value, font=self.f_body_bold, fill=TEXT, anchor="w", tags=tag)
-        sb.create_text(x2 - 14, (y1 + y2) / 2, text="▾", font=self.f_body_bold, fill=MUTED, anchor="e", tags=tag)
+        sb.create_text(x1 + 14, (y1 + y2) / 2, text=value, font=self.f_body_bold, fill=tone(TEXT), anchor="w", tags=tag)
+        sb.create_text(x2 - 14, (y1 + y2) / 2, text="▾", font=self.f_body_bold, fill=tone(MUTED), anchor="e", tags=tag)
+        if not enabled:
+            return
 
         def open_menu(_event: tk.Event) -> None:
             menu = tk.Menu(
@@ -706,12 +776,19 @@ class MexaPadWindow:
         sb.tag_bind(tag, "<Enter>", lambda _e: sb.config(cursor="hand2"))
         sb.tag_bind(tag, "<Leave>", lambda _e: sb.config(cursor=""))
 
-    def _checkbox(self, y: int, label: str, checked: bool, tag: str, on_toggle: Callable[[], None]) -> None:
+    def _checkbox(
+        self, y: int, label: str, checked: bool, tag: str, on_toggle: Callable[[], None], enabled: bool = True,
+    ) -> None:
         sb = self.sidebar
-        sb.create_rectangle(24, y, 40, y + 16, fill=ACCENT if checked else IDLE, outline=ACCENT if checked else BORDER, tags=tag)
+        tone = _tone(enabled)
+        tag = tag if enabled else f"{tag}-off"
+        box = ACCENT if checked else IDLE
+        sb.create_rectangle(24, y, 40, y + 16, fill=tone(box), outline=tone(ACCENT if checked else BORDER), tags=tag)
         if checked:
-            sb.create_text(32, y + 8, text="✓", font=self.f_label, fill="#FFFFFF", anchor="center", tags=tag)
-        sb.create_text(48, y + 8, text=label, font=self.f_body, fill=TEXT, anchor="w", tags=tag)
+            sb.create_text(32, y + 8, text="✓", font=self.f_label, fill=tone("#FFFFFF"), anchor="center", tags=tag)
+        sb.create_text(48, y + 8, text=label, font=self.f_body, fill=tone(TEXT), anchor="w", tags=tag)
+        if not enabled:
+            return
         sb.tag_bind(tag, "<Button-1>", lambda _e: on_toggle())
         sb.tag_bind(tag, "<Enter>", lambda _e: sb.config(cursor="hand2"))
         sb.tag_bind(tag, "<Leave>", lambda _e: sb.config(cursor=""))

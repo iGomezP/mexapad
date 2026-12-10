@@ -21,6 +21,8 @@ class Settings:
     idle_minutes: int = DEFAULT_IDLE_MINUTES
     low_battery_blink: bool = True
     low_battery_percent: int = DEFAULT_LOW_BATTERY_PERCENT
+    charging_glow: bool = True
+    notify_full: bool = True
 
 
 def default_path() -> Path:
@@ -52,9 +54,10 @@ def load_settings(path: Path) -> Settings:
     percent = raw.get("low_battery_percent")
     if percent in LOW_BATTERY_CHOICES and isinstance(percent, int):
         settings.low_battery_percent = percent
-    blink = raw.get("low_battery_blink")
-    if isinstance(blink, bool):
-        settings.low_battery_blink = blink
+    for name in ("low_battery_blink", "charging_glow", "notify_full"):
+        value = raw.get(name)
+        if isinstance(value, bool):
+            setattr(settings, name, value)
     return settings
 
 
@@ -67,6 +70,8 @@ def save_settings(path: Path, settings: Settings) -> None:
         "idle_minutes": settings.idle_minutes,
         "low_battery_blink": settings.low_battery_blink,
         "low_battery_percent": settings.low_battery_percent,
+        "charging_glow": settings.charging_glow,
+        "notify_full": settings.notify_full,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
