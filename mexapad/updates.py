@@ -17,8 +17,8 @@ from mexapad import __version__
 
 log = logging.getLogger(__name__)
 
-# "owner/name" of the public GitHub mirror. Empty: the check is off.
-RELEASES_REPO = ""
+# "owner/name" of the public GitHub mirror, cased as GitHub returns it. Empty: the check is off.
+RELEASES_REPO = "iGomezP/mexapad"
 TIMEOUT_S = 5
 VERSION_PATTERN = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 

@@ -139,3 +139,10 @@ def test_release_workflow_calls_inno_setup_by_its_full_path():
 
     assert r"Inno Setup 6\ISCC.exe" in workflow
     assert "\n          iscc " not in workflow
+
+
+def test_the_check_points_at_the_public_github_mirror():
+    from mexapad.updates import RELEASES_REPO
+
+    assert RELEASES_REPO == "iGomezP/mexapad"
+    assert release_api_url(RELEASES_REPO) == "https://api.github.com/repos/iGomezP/mexapad/releases/latest"
