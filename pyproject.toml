@@ -1,0 +1,27 @@
+[project]
+name = "mexapad"
+dynamic = ["version"]
+description = "Battery, live buttons and light bar color for DualShock 4 controllers on Windows."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["hidapi>=0.14"]
+
+[project.scripts]
+mexapad = "mexapad.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "mexapad.__version__"}
+
+[tool.setuptools.package-data]
+mexapad = ["assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+mypy_path = "typings"
+files = ["mexapad"]
+
+[tool.pyright]
+stubPath = "typings"
