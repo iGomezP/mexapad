@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from tkinter import font as tkfont
 
+from mexapad.battery_alerts import LOW_BATTERY_PERCENT, LowBatteryWatch, show_toast
 from mexapad.colors import MIN_DISTANCE, color_distance
 from mexapad.discovery import DiscoveredController, Generation
 from mexapad.lightbar import Rgb, apply_brightness
@@ -152,6 +153,8 @@ class MexaPadWindow:
             manager_factory = build_manager
         self.manager = manager_factory(self.events)
         self.manager.set_idle_minutes(DEFAULT_IDLE_MINUTES)
+        self.low_battery = LowBatteryWatch()
+        self.low_battery_blink = True
 
         self._draw_static()
         self._select_color(DEFAULT_COLOR)
@@ -450,6 +453,16 @@ class MexaPadWindow:
         else:
             self._note(problem, RED)
 
+    def _warn_low_battery(self, tab: Tab) -> None:
+        percent = tab.state.battery_percent if tab.state else LOW_BATTERY_PERCENT
+        show_toast(f"{tab.name} battery low", f"{percent}% left. Plug it in to charge.")
+        if self.low_battery_blink:
+            self.manager.identify(tab.controller.key)
+
+    def _toggle_blink(self) -> None:
+        self.low_battery_blink = not self.low_battery_blink
+        self._draw_sidebar()
+
     def _cycle_idle(self) -> None:
         index = IDLE_CHOICES.index(self.manager.idle_minutes) if self.manager.idle_minutes in IDLE_CHOICES else 0
         self.manager.set_idle_minutes(IDLE_CHOICES[(index + 1) % len(IDLE_CHOICES)])
@@ -483,6 +496,7 @@ class MexaPadWindow:
                 sidebar_dirty = True
             elif isinstance(event, ControllerLost):
                 self.tabs.pop(event.key, None)
+                self.low_battery.forget(event.key)
                 if self.selected == event.key:
                     self.selected = None
                     self._show_selected()
@@ -497,6 +511,8 @@ class MexaPadWindow:
                     sidebar_dirty = True
                 if event.key == self.selected:
                     self._show_state(event.state, *tab.raw)
+                if self.low_battery.check(event.key, event.state):
+                    self._warn_low_battery(tab)
             elif isinstance(event, ColorApplied) and event.key in self.tabs:
                 tab = self.tabs[event.key]
                 tab.note = (f"Light bar set to {color_hex(event.rgb)} ({tab.brightness}%).", GREEN)
@@ -603,23 +619,32 @@ class MexaPadWindow:
         self._draw_settings()
 
     def _draw_settings(self) -> None:
-        sb = self.sidebar
-        top = HEIGHT - 96
-        sb.create_line(24, top, SIDEBAR_WIDTH - 24, top, fill=BORDER)
-        sb.create_text(24, top + 16, text="AUTO POWER OFF", font=self.f_label, fill=MUTED, anchor="nw")
+        top = HEIGHT - 168
+        self.sidebar.create_line(24, top, SIDEBAR_WIDTH - 24, top, fill=BORDER)
         minutes = self.manager.idle_minutes
-        value = f"After {minutes} min idle" if minutes else "Never"
-        x1, y1, x2, y2, r = 24, top + 38, SIDEBAR_WIDTH - 24, top + 66, 14
+        self._setting_row(
+            top + 16, "AUTO POWER OFF", f"After {minutes} min idle" if minutes else "Never",
+            "idle", self._cycle_idle,
+        )
+        self._setting_row(
+            top + 88, "LOW BATTERY", "Notify + blink" if self.low_battery_blink else "Notify only",
+            "blink", self._toggle_blink,
+        )
+
+    def _setting_row(self, y: int, label: str, value: str, tag: str, callback: Callable[[], None]) -> None:
+        sb = self.sidebar
+        sb.create_text(24, y, text=label, font=self.f_label, fill=MUTED, anchor="nw")
+        x1, y1, x2, y2, r = 24, y + 22, SIDEBAR_WIDTH - 24, y + 50, 14
         sb.create_polygon(
             [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
              x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1],
-            smooth=True, fill=IDLE, outline=BORDER, tags="idle",
+            smooth=True, fill=IDLE, outline=BORDER, tags=tag,
         )
-        sb.create_text(x1 + 14, (y1 + y2) / 2, text=value, font=self.f_body_bold, fill=TEXT, anchor="w", tags="idle")
-        sb.create_text(x2 - 14, (y1 + y2) / 2, text="›", font=self.f_body_bold, fill=MUTED, anchor="e", tags="idle")
-        sb.tag_bind("idle", "<Button-1>", lambda _e: self._cycle_idle())
-        sb.tag_bind("idle", "<Enter>", lambda _e: sb.config(cursor="hand2"))
-        sb.tag_bind("idle", "<Leave>", lambda _e: sb.config(cursor=""))
+        sb.create_text(x1 + 14, (y1 + y2) / 2, text=value, font=self.f_body_bold, fill=TEXT, anchor="w", tags=tag)
+        sb.create_text(x2 - 14, (y1 + y2) / 2, text="›", font=self.f_body_bold, fill=MUTED, anchor="e", tags=tag)
+        sb.tag_bind(tag, "<Button-1>", lambda _e: callback())
+        sb.tag_bind(tag, "<Enter>", lambda _e: sb.config(cursor="hand2"))
+        sb.tag_bind(tag, "<Leave>", lambda _e: sb.config(cursor=""))
 
     def _draw_tab(self, tab: Tab, y: int) -> None:
         sb = self.sidebar
@@ -651,7 +676,8 @@ class MexaPadWindow:
         else:
             on_cable = tab.state.charge_status is not ChargeStatus.ON_BATTERY
             badge = ("⚡ " if on_cable else "") + f"{tab.state.battery_percent}%"
-            color = GREEN if on_cable else TEXT
+            low = not on_cable and tab.state.battery_percent <= LOW_BATTERY_PERCENT
+            color = GREEN if on_cable else RED if low else TEXT
         sb.create_text(SIDEBAR_WIDTH - 24, y + 12, text=badge, font=self.f_small, fill=color, anchor="ne", tags=tag)
         sb.tag_bind(tag, "<Button-1>", lambda _e: self._select_tab(key))
         sb.tag_bind(tag, "<Enter>", lambda _e: sb.config(cursor="hand2"))
