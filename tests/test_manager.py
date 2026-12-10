@@ -198,3 +198,17 @@ def test_controller_is_announced_before_its_worker_starts():
     h.manager.scan()
 
     assert order == [("start", 1)]
+
+
+def test_connection_change_sends_the_color_again():
+    # The controller turns its light bar off when the cable is plugged or unplugged.
+    h = Harness([bt(0x05C4, "111111111111", b"bt")], usb_macs={b"usb": "111111111111"})
+    h.manager.scan()
+    h.manager.set_color("11:11:11:11:11:11", (200, 100, 0), 50)
+
+    h.devices = h.devices + [usb(0x05C4, b"usb")]
+    h.manager.scan()
+    h.devices = h.devices[:1]
+    h.manager.scan()
+
+    assert h.workers[0].colors[-3:] == [(100, 50, 0)] * 3

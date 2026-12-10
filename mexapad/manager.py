@@ -137,8 +137,13 @@ class ControllerManager:
         current = self.colors.color_of(key)
         color, brightness = current if current else (None, 100)
         self.events.put(ControllerFound(controller, self._names[key], color, brightness))
-        if controller.supported and previous.preferred != controller.preferred:
+        if not controller.supported:
+            return
+        if previous.preferred != controller.preferred:
             self._spawn(controller)
+        elif current is not None and key in self._workers:
+            # Plugging or unplugging the cable turns the light bar off.
+            self._workers[key].request_color(apply_brightness(*current))
 
     def _spawn(self, controller: DiscoveredController) -> None:
         key = controller.key
