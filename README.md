@@ -15,6 +15,9 @@ See your DualShock 4 battery, watch every button live, and change the light bar 
 | Several controllers | One tab per controller, grouped by generation (PS4 / PS5). A controller on cable and Bluetooth at the same time shows as one tab |
 | Distinct colors | Each controller gets its own light bar color; colors too close to another controller's are refused |
 | Identify | Blinks the light bar of the selected controller for two seconds |
+| Power off | Turns a Bluetooth controller off from the app, or automatically after 5–60 idle minutes (stick drift and trigger noise are ignored) |
+| Low battery | A Windows notification, and optionally a light bar blink, when a controller on battery drops to 20% |
+| Remembers | Each controller's color and brightness (by its MAC) and your preferences, in `%APPDATA%\MexaPad\settings.json` |
 | Connection | Finds controllers automatically and picks them up again after they drop |
 
 Works with the DualShock 4 v1 (`0x05C4`), v2 (`0x09CC`) and the USB wireless adapter (`0x0BA0`). A DualSense is listed in its own PS5 group but not read yet. The code keeps the HID protocol behind a small parser, so it can be added as a new protocol module.
@@ -45,6 +48,8 @@ python -m mexapad --color 7C5CFF    # set the light bar of the first controller 
 - **Battery percent is approximate.** The controller reports a level, not a percent. MexaPad follows the mapping used by the Linux `hid-sony` driver: on battery the level goes 0–9, on cable 0–10 while charging and 11 when full.
 - Brightness has no setting of its own on the DS4: MexaPad dims the RGB values, so very low brightness also shifts the color slightly.
 - The light bar color is not saved on the controller: it resets when the controller turns off.
+- Power off only works over Bluetooth: on a cable the controller is powered by USB and stays on. MexaPad drops the Bluetooth link (`IOCTL_BTH_DISCONNECT_DEVICE`) and the controller shuts itself down, like a PS4 does.
+- Auto power off needs the window open: the terminal mode does not power controllers off.
 - Distinct colors only cover colors MexaPad applied: the controller cannot report the color another app set.
 - Telling USB and Bluetooth apart as one controller relies on the MAC. Over USB MexaPad reads it from feature report `0x81`; if that fails, the cable connection shows as its own tab.
 
@@ -59,7 +64,8 @@ discovery → manager → worker (one per controller) → ds4.parse_report → C
 - `lightbar.py` builds output reports: `0x05` over USB, `0x11` over Bluetooth with a CRC-32 at the end.
 - `discovery.py` groups HID interfaces into physical controllers by MAC (Bluetooth serial number, or a feature report over USB).
 - `manager.py` keeps one worker, one name and one color per controller; `colors.py` decides when two colors are too close.
-- `worker.py` owns one HID session on a background thread and publishes events to the UI.
+- `worker.py` owns one HID session on a background thread and publishes events to the UI; `idle.py` decides when a controller sat untouched.
+- `bluetooth.py` powers a controller off; `battery_alerts.py` sends the low battery notification; `settings.py` keeps colors and preferences.
 - `tools/peek.py` prints raw reports, useful when exploring a new controller.
 
 ## Development
