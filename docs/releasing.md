@@ -2,6 +2,12 @@
 
 Maintainer notes. A release is a version tag: GitHub builds and publishes the rest.
 
+## Branches
+
+- `main` is what gets released. Nothing is committed to it directly.
+- Work happens on `feat/*` or `fix/*` branches and reaches `main` through a pull request in Forgejo.
+- QA is a check on a real controller before tagging, not a separate branch: there is no deployed environment to test a `dev` or `qa` branch on.
+
 ## How it flows
 
 ```
