@@ -193,12 +193,14 @@ MexaPad **never downloads or installs anything by itself**. The check is one req
 | `python -m mexapad` | Opens the window |
 | `python -m mexapad --terminal` | Shows the live state in the terminal, no window |
 | `python -m mexapad --color 7C5CFF` | Sets the first controller's light bar and exits |
-| `python -m mexapad --debug` | Logs connections and every light bar write to `debug.log` |
+| `python -m mexapad --debug` | Also logs every light bar write to `mexapad.log` |
 
 | File | Where |
 |---|---|
 | Settings | `%APPDATA%\MexaPad\settings.json` |
-| Debug log | `%APPDATA%\MexaPad\debug.log` |
+| Log | `%APPDATA%\MexaPad\mexapad.log` (always on; rotates at 1 MB, three files at most) |
+
+The log is always written, with or without `--debug`: each start, controllers found, lost and reconnected, light bar colors, setting changes, the update check, and every error with its traceback. Each line has the run's session id in brackets and the controller's address, so you can follow one run and one controller from start to end. `--debug` only adds the fine detail.
 
 ## Using MexaPad with Steam
 
@@ -257,7 +259,7 @@ Right-click the game in your library → **Properties → Controller** → **Dis
 | **Power off does nothing** | It only works over Bluetooth. On a cable, USB keeps the controller powered. |
 | **The battery jumps 10% at a time** | That's the controller: on battery it reports its level in 10% steps. |
 | **Notifications say "Windows PowerShell"** | Without the installer's Start menu shortcut, MexaPad borrows that app ID to show notifications. The icon is MexaPad's. Install with the setup file and they show "MexaPad". |
-| **Something else is off** | Run `python -m mexapad --debug` (installed copy: `MexaPad.exe --debug` from `%LOCALAPPDATA%\Programs\MexaPad`), reproduce it, and attach `%APPDATA%\MexaPad\debug.log` to an issue. |
+| **Something else is off** | Attach `%APPDATA%\MexaPad\mexapad.log` to an issue: it is always on. For light bar problems, reproduce it once more with `python -m mexapad --debug` (installed copy: `MexaPad.exe --debug` from `%LOCALAPPDATA%\Programs\MexaPad`). |
 
 ## Supported controllers
 

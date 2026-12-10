@@ -58,8 +58,9 @@ def newer_release(current: str, fetch: Fetch = fetch_json, repo: str = RELEASES_
         return None
     try:
         data = fetch(release_api_url(repo))
-    except (OSError, ValueError, http.client.HTTPException):
-        return None  # offline, rate limited or bad JSON: try again next start
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        log.info("update check skipped: %s", error)  # offline, rate limited or bad JSON
+        return None
     if not isinstance(data, dict):
         return None
     tag, url = data.get("tag_name"), data.get("html_url")
@@ -96,8 +97,9 @@ def start_update_check(
         try:
             release = newer_release(current, fetch, repo)
         except Exception:  # a failed check must stay silent: it is only a hint
-            log.debug("update check failed", exc_info=True)
+            log.warning("update check failed", exc_info=True)
             return
+        log.info("update check: %s", f"{release.version} is out" if release else "no newer release")
         if release is not None:
             post(UpdateFound(release))
 

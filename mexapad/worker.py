@@ -149,9 +149,9 @@ class ControllerWorker:
     def _connect(self) -> None:
         try:
             self._session = self._open_session(self.info)
-            log.debug("%s opened %s", self.key, self.info.get("path"))
+            log.info("%s opened %s", self.key, self.info.get("path"))
         except OSError as error:
-            log.debug("%s could not open: %s", self.key, error)
+            log.warning("%s could not open: %s", self.key, error)
             self.events.put(WorkerError(self.key, f"Could not open the controller: {error}"))
             self.finished = True
 
@@ -167,6 +167,7 @@ class ControllerWorker:
         if color is not None:
             self._color = color
             if self._write(color, NO_FLASH):
+                log.info("%s light bar set to %s", self.key, "#{:02X}{:02X}{:02X}".format(*color))
                 self.events.put(ColorApplied(self.key, color))
             if self._restore is not None:
                 self._restore = (self._restore[0], color)
@@ -182,6 +183,7 @@ class ControllerWorker:
         try:
             self._session.set_lightbar(rgb, flash)
         except OSError as error:
+            log.warning("%s light bar write failed: %s", self.key, error)
             self.events.put(WorkerError(self.key, f"Could not set the light bar: {error}"))
             return False
         return True
@@ -191,7 +193,7 @@ class ControllerWorker:
         try:
             report = self._session.read(READ_TIMEOUT_MS)
         except OSError as error:
-            log.debug("%s read failed: %s", self.key, error)
+            log.warning("%s read failed, closing: %s", self.key, error)
             self._close_session()
             self.finished = True
             return
@@ -205,7 +207,7 @@ class ControllerWorker:
         self.events.put(StateUpdated(self.key, state, raw_buttons=buttons, raw_status=status))
         self._follow_charge(state)
         if self._idle.update(state, self._clock()):
-            log.debug("%s idle for %s s", self.key, self._idle.timeout_s)
+            log.info("%s idle for %s s", self.key, self._idle.timeout_s)
             self.events.put(IdleExpired(self.key))
 
     def _follow_charge(self, state: ControllerState) -> None:

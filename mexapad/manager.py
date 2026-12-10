@@ -80,6 +80,7 @@ class ControllerManager:
             elif previous != controller:
                 self._update(previous, controller)
             elif key in self._workers and self._workers[key].finished:
+                log.info("%s reader stopped, reconnecting", key)
                 self._spawn(controller)
 
     def set_color(self, key: str, rgb: Rgb, brightness: int) -> str | None:
@@ -128,7 +129,7 @@ class ControllerManager:
 
     def set_idle_minutes(self, minutes: int) -> None:
         """Power off Bluetooth controllers left alone this long; 0 turns it off."""
-        log.debug("auto power off set to %s min", minutes)
+        log.info("auto power off set to %s min", minutes)
         self.settings.idle_minutes = minutes
         for worker in self._workers.values():
             worker.set_idle_timeout(minutes * 60)
@@ -146,8 +147,10 @@ class ControllerManager:
             return
         try:
             self._save_settings(self.settings)
-        except OSError:
-            pass  # preferences are a convenience: never break the session
+        except OSError as error:
+            log.warning("could not save settings: %s", error)  # never break the session
+            return
+        log.info("settings saved: %s", self.settings)
 
     def _remember(self, key: str, rgb: Rgb, brightness: int) -> None:
         mac = self._controllers[key].mac if key in self._controllers else None
@@ -164,10 +167,11 @@ class ControllerManager:
             return "Unplug the cable first: the controller stays on while it is plugged in."
         if controller.mac is None or self._disconnect is None:
             return "Cannot power off: the controller's address is unknown."
-        log.debug("%s power off", key)
+        log.info("%s power off", key)
         try:
             self._disconnect(controller.mac)
         except OSError as error:
+            log.warning("%s power off failed: %s", key, error)
             return f"Could not power off: {error}"
         return None
 
@@ -193,7 +197,7 @@ class ControllerManager:
         # Announce first, so the UI knows the controller before its first state.
         current = self.colors.color_of(key)
         brightness = current[1] if current else 100
-        log.debug("%s found: %s, %s, color %s at %s%%", key, controller.model, controller.connection, color, brightness)
+        log.info("%s found: %s, %s, color %s at %s%%", key, controller.model, controller.connection, color, brightness)
         self.events.put(ControllerFound(controller, self._names[key], color, brightness))
         if controller.supported:
             self._spawn(controller)
@@ -203,7 +207,7 @@ class ControllerManager:
         self._controllers[key] = controller
         current = self.colors.color_of(key)
         color, brightness = current if current else (None, 100)
-        log.debug("%s changed: %s", key, controller.connection)
+        log.info("%s changed: %s", key, controller.connection)
         self.events.put(ControllerFound(controller, self._names[key], color, brightness))
         if not controller.supported:
             return
@@ -227,7 +231,7 @@ class ControllerManager:
             worker.request_color(apply_brightness(*current))
 
     def _lose(self, key: str) -> None:
-        log.debug("%s lost", key)
+        log.info("%s lost", key)
         del self._controllers[key]
         worker = self._workers.pop(key, None)
         if worker is not None:

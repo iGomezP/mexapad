@@ -264,3 +264,24 @@ def test_glow_stops_at_100_percent_while_still_on_cable():
 
     assert session.written[-1] == ((1, 2, 3), (0, 0))
     assert session.written[-2] != ((1, 2, 3), (0, 0))  # the color returns once, not every report
+
+
+def test_read_failure_is_logged_as_a_warning_with_the_controller(caplog):
+    caplog.set_level("INFO", logger="mexapad")
+    worker, _events = make_worker(FakeSession([OSError("device gone")]))
+
+    worker.step()
+    worker.step()
+
+    assert ("WARNING", "k read failed, closing: device gone") in [(r.levelname, r.getMessage()) for r in caplog.records]
+
+
+def test_applied_color_is_logged_at_info(caplog):
+    caplog.set_level("INFO", logger="mexapad")
+    worker, _events = make_worker(FakeSession())
+
+    worker.step()
+    worker.request_color((1, 2, 3))
+    worker.step()
+
+    assert ("INFO", "k light bar set to #010203") in [(r.levelname, r.getMessage()) for r in caplog.records]

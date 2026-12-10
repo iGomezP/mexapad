@@ -2,6 +2,7 @@
 
 import ctypes
 import functools
+import logging
 import sys
 import queue
 import time
@@ -40,6 +41,8 @@ from mexapad.worker import (
     IdleExpired,
     WorkerError,
 )
+
+log = logging.getLogger(__name__)
 
 SIDEBAR_WIDTH = 220
 WIDTH, HEIGHT = 1040, 780
@@ -1043,5 +1046,9 @@ def run_gui() -> None:
         except (AttributeError, OSError):
             pass  # taskbar then shows the Python icon group; the window still works
     root = tk.Tk()
+    # Tk prints callback errors to stderr, which the installed app does not have.
+    root.report_callback_exception = lambda kind, value, tb: log.error(  # type: ignore[method-assign]
+        "error in a window callback", exc_info=(kind, value, tb),
+    )
     MexaPadWindow(root)
     root.mainloop()

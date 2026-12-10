@@ -331,3 +331,18 @@ def test_charging_glow_reaches_current_and_new_workers_and_is_saved():
 
     assert [w.glow for w in h.workers] == [False, False]
     assert h.saved[-1].charging_glow is False
+
+
+def test_controllers_coming_and_going_are_logged_at_info(caplog):
+    caplog.set_level("INFO", logger="mexapad")
+    h = Harness([bt(0x05C4, "111111111111", b"a")])
+    h.manager.scan()
+    h.workers[0].finished = True
+    h.manager.scan()
+    h.devices = []
+    h.manager.scan()
+
+    infos = [r.getMessage() for r in caplog.records if r.levelname == "INFO"]
+    assert any(m.startswith("11:11:11:11:11:11 found:") for m in infos)
+    assert "11:11:11:11:11:11 reader stopped, reconnecting" in infos
+    assert "11:11:11:11:11:11 lost" in infos
