@@ -83,55 +83,161 @@ The window finds the controller by itself within a couple of seconds.
 
 ## User guide
 
-### Reading the window
+### 1. A tour of the window
 
-- **Sidebar:** one tab per controller, with its light bar color, connection, a battery icon and its percent. A ⚡ bolt means it is on a cable.
-- **Battery card:** percent, raw level, and charge status. *Charging* turns into *Charged* when it's full.
-- **Live buttons:** each button lights up while you press it. L2 and R2 also show how far they are pressed.
-- **Sticks:** the dot follows each stick. At rest a healthy stick sits close to `128, 128`. If it wanders without you touching it, that's drift.
+![The MexaPad window with numbered areas](docs/manual/window-tour.png)
 
-### Changing the light bar
-
-1. Pick a preset, or type an RGB value.
-2. Move the brightness slider. Lower brightness means more battery life.
-3. Click **Apply color**.
-
-A preset with a number badge is already in use by that controller. MexaPad locks it so two controllers never look the same.
-
-### Finding a controller
-
-Click **Blink to find ✦**: that controller's light bar blinks for two seconds.
-
-### Powering off
-
-- **Power off** turns off the selected controller. It only works over Bluetooth: on a cable, USB keeps powering the controller.
-- **Auto power off** (sidebar) turns a controller off after the idle time you choose. Leave the window open for this to work.
-
-### Settings
-
-The settings in the sidebar apply to **all controllers**. Auto power off and the low battery warning only matter on battery, over Bluetooth: when every controller is plugged in, they dim and a note explains why. Your choices stay saved.
-
-### Charging
-
-- **Pulse orange while charging:** the light bar pulses orange while the controller charges, then returns to your color when the battery reads 100%. Without MexaPad the DS4 just turns its light bar off when the charge completes; MexaPad sets your color again either way.
-- **Notify when fully charged:** one notification each time a charging controller reaches 100%, even if the DS4 keeps topping up before it reports full.
-
-### Low battery alerts
-
-Choose the level in **Low battery** (sidebar): *Off*, *30%*, *20%* or *10%*. When a controller on battery reaches it, you get one Windows notification per discharge. With **Blink the light bar too**, the light bar also blinks so you notice it mid-game.
+| # | Area | What it tells you |
+|:-:|---|---|
+| **1** | **Controller tabs** | One tab per controller, grouped by PS4 / PS5. The dot is its light bar color, then the connection, a battery icon and the percent. A green ⚡ means it's on a cable. |
+| **2** | **Power off · Blink to find** | Turn the controller off, or blink its light bar for two seconds so you know which one it is. |
+| **3** | **Battery** | Percent, raw level and charge status. See [Battery and charging](#2-battery-and-charging). |
+| **4** | **Live buttons** | Each button lights up while you hold it. L2 and R2 also show how far you pressed them. |
+| **5** | **Light bar** | Pick the color and brightness. See [Changing the light bar](#3-changing-the-light-bar). |
+| **6** | **Sticks** | The dot follows each stick, with its X / Y position. |
+| **7** | **Settings** | Auto power off, low battery warning and charging options. They apply to **all** controllers. |
 
 > [!TIP]
-> On battery the DS4 reports its charge in 10% steps, so the alert fires when it reaches the level you chose.
+> **Checking for stick drift:** let go of both sticks. A healthy stick rests close to `128, 128`. If the numbers keep moving while you don't touch it, the stick drifts.
 
-### Other modes
+### 2. Battery and charging
 
-```powershell
-python -m mexapad --terminal        # live state in the terminal
-python -m mexapad --color 7C5CFF    # set the light bar of the first controller and exit
-python -m mexapad --debug           # log connections and light bar writes to debug.log
-```
+![Battery card: on battery, charging and charged](docs/manual/battery-states.png)
 
-Settings live in `%APPDATA%\MexaPad\settings.json`, and the debug log goes next to them.
+| Status | When you see it | The light bar |
+|---|---|---|
+| **On battery** | No cable. The level goes from 0 to 9, in 10% steps. | Your color |
+| **⚡ Charging** | Cable connected, level 0 to 10. | Pulses orange until it reads 100% (if *Pulse orange while charging* is on) |
+| **⚡ Charged** | The controller reports level 11: the battery is full. | Your color again |
+
+<img src="docs/manual/charging-glow.png" align="right" width="260" alt="Light bar card while charging">
+
+**Charging glow.** While a controller charges, its light bar pulses orange, like a PS4 charging a controller in rest mode. At 100% your color comes back.
+
+**Full charge notification.** With *Notify when fully charged* on, Windows tells you once per charge that the controller is full and you can unplug it.
+
+**Why MexaPad sets your color again.** When the charge completes, the DS4 turns its own light bar off. MexaPad notices and puts your color back.
+
+> [!NOTE]
+> The **raw status byte** is what the controller actually sends: the low digit is the level and `1` in front means a cable. `0x06` = level 6 on battery, `0x1b` = level 11 on a cable. Handy when you report a bug.
+
+<br clear="right">
+
+### 3. Changing the light bar
+
+<img src="docs/manual/light-bar.png" align="right" width="300" alt="Light bar card with numbered steps">
+
+1. **Pick a preset**, or
+2. **type an exact RGB** value (0–255 each).
+3. **Set the brightness.** Lower brightness means longer battery life. New colors start at 10%.
+4. Click **Apply color**.
+
+The preview at the top shows the result before you apply it.
+
+**Locked presets.** A preset with a number badge is already used by that controller, so you can't pick it. Each controller keeps its own color, and you always know which one you're holding.
+
+**Saved per controller.** MexaPad remembers each controller's color and brightness by its MAC address, and sets them again every time it sees that controller, over cable or Bluetooth.
+
+<br clear="right">
+
+### 4. Finding and turning off a controller
+
+| Button | What it does | Works over |
+|---|---|---|
+| **Blink to find ✦** | Blinks that controller's light bar for two seconds, then returns to its color. | USB and Bluetooth |
+| **Power off ⏻** | Turns the controller off, the same way a PS4 does. | Bluetooth only: on a cable, USB keeps it powered |
+
+### 5. Settings
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/manual/settings.png" width="220" alt="Settings in the sidebar"><br><sub>On battery: every option is active.</sub></td>
+<td width="50%" align="center"><img src="docs/manual/settings-on-cable.png" width="220" alt="Settings dimmed when every controller is on a cable"><br><sub>Every controller on a cable: battery options dim.</sub></td>
+</tr>
+</table>
+
+| Setting | Choices | Default | Notes |
+|---|---|---|---|
+| **Auto power off** | Never, 5, 10, 15, 30 or 60 idle minutes | 10 min | Stick drift and trigger noise don't count as use. Keep the window open for it to work. |
+| **Low battery** | Off, 30%, 20%, 10% | 20% | One Windows notification per discharge. |
+| **Blink the light bar too** | on / off | on | The light bar also blinks at low battery, so you notice it mid-game. |
+| **Pulse orange while charging** | on / off | on | See [Battery and charging](#2-battery-and-charging). |
+| **Notify when fully charged** | on / off | on | One notification per charge. |
+
+Auto power off and low battery only matter **on battery, over Bluetooth**. When every controller is on a cable, they dim and a note explains why. Your choices stay saved.
+
+### 6. Command line
+
+| Command | What it does |
+|---|---|
+| `python -m mexapad` | Opens the window |
+| `python -m mexapad --terminal` | Shows the live state in the terminal, no window |
+| `python -m mexapad --color 7C5CFF` | Sets the first controller's light bar and exits |
+| `python -m mexapad --debug` | Logs connections and every light bar write to `debug.log` |
+
+| File | Where |
+|---|---|
+| Settings | `%APPDATA%\MexaPad\settings.json` |
+| Debug log | `%APPDATA%\MexaPad\debug.log` |
+
+## Using MexaPad with Steam
+
+Steam has its own controller layer, **Steam Input**. It works fine next to MexaPad, but it can take over two things: the **light bar** and the **PS button**. Pick the setup that matches how you play.
+
+| You want… | Do this |
+|---|---|
+| Your MexaPad color in every game, Steam Input only where it's needed | [Setup A](#setup-a-recommended-steam-input-only-when-a-game-needs-it) (recommended) |
+| Steam Input in every game, and Steam decides the light bar | [Setup B](#setup-b-steam-input-everywhere) |
+| No Steam at all | Nothing to set up: just close Steam |
+
+> [!NOTE]
+> Steam renames its menus from time to time. If a name below doesn't match yours exactly, look for the closest one in **Steam → Settings → Controller**.
+
+### Setup A (recommended): Steam Input only when a game needs it
+
+Most modern games understand the DS4 on their own. With this setup they talk to the controller directly, and Steam only steps in for games that don't support it.
+
+1. Open **Steam → Settings → Controller**.
+2. Set **PlayStation controller support** to **Enabled in games without support**.
+3. Turn off **Guide button focuses Steam**, so the PS button doesn't open Steam or Big Picture.
+4. In MexaPad, set your color and click **Apply color**.
+
+✅ **Check:** start a game with native DS4 support. Your light bar keeps the MexaPad color and the PS button doesn't open Steam.
+
+### Setup B: Steam Input everywhere
+
+If you use Steam's layouts in every game, Steam also controls the light bar while a game runs.
+
+1. In **Steam → Settings → Controller**, set **PlayStation controller support** to **Enabled**.
+2. Set the color Steam uses in **Calibration & advanced settings → LED settings** (older versions: click the controller under *Detected controllers*).
+3. After you close the game, click **Apply color** in MexaPad to get your color back.
+
+MexaPad keeps showing battery, buttons and sticks the whole time: reading the controller doesn't fight with Steam.
+
+### Turn Steam Input off for one game
+
+Right-click the game in your library → **Properties → Controller** → **Disable Steam Input**. That game then talks to the controller directly. Some games only notice the change after a restart.
+
+### Steam troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The light bar changes color when a game starts | Steam Input applies its own LED settings | [Setup A](#setup-a-recommended-steam-input-only-when-a-game-needs-it), or set the color in Steam's LED settings |
+| The PS button opens Steam or Big Picture | *Guide button focuses Steam* is on | Turn it off in **Steam → Settings → Controller** |
+| The PS button also opens the Xbox Game Bar | Windows has its own controller shortcut | **Windows Settings → Gaming → Game Bar** → turn off *Allow your controller to open Game Bar* |
+| A game sees the controller twice, or as an Xbox controller | Steam Input or DS4Windows is emulating a second controller | Use one of them per game. [Disable Steam Input](#turn-steam-input-off-for-one-game) for that game, or close DS4Windows |
+
+## Troubleshooting
+
+| Problem | Try this |
+|---|---|
+| **"No controller found"** | Over Bluetooth, pair it first: hold **Share + PS** until the light bar flashes, then pair in *Windows Settings → Bluetooth & devices*. Over USB, try another cable: some only charge. |
+| **The controller shows up, but nothing moves** | Another app may hide it (DS4Windows' exclusive mode or HidHide). Let MexaPad through, or turn hiding off. |
+| **My color goes away** | Steam Input probably changed it: see [Using MexaPad with Steam](#using-mexapad-with-steam). The color is also lost when the controller turns off; MexaPad sets it again when the controller comes back. |
+| **Power off does nothing** | It only works over Bluetooth. On a cable, USB keeps the controller powered. |
+| **The battery jumps 10% at a time** | That's the controller: on battery it reports its level in 10% steps. |
+| **Notifications say "Windows PowerShell"** | MexaPad borrows that app ID to show notifications without an installer. The icon is MexaPad's. |
+| **Something else is off** | Run `python -m mexapad --debug`, reproduce it, and attach `%APPDATA%\MexaPad\debug.log` to an issue. |
 
 ## Supported controllers
 
@@ -167,31 +273,40 @@ Got an idea? Open an issue.
 
 ## Known limitations
 
-- **Steam Input** takes over the controller: it can reset the light bar and opens Big Picture on the PS button. Close Steam, or turn off *PlayStation Controller Support* in *Steam → Settings → Controller*.
-- **Battery percent is approximate.** The controller reports a level, not a percent. MexaPad uses the same mapping as the Linux `hid-sony` driver: on battery the level goes 0–9, on cable 0–10 while charging, and 11 when full.
-- **Brightness** isn't a real DS4 setting: MexaPad dims the RGB values, so very low brightness also shifts the color a little.
-- **The light bar color isn't stored on the controller.** It resets when the controller turns off, and MexaPad sets it again the next time it sees that controller.
-- **Power off only works over Bluetooth.** MexaPad drops the Bluetooth link (`IOCTL_BTH_DISCONNECT_DEVICE`) and the controller shuts itself down, the same way it does on a PS4.
-- **Distinct colors only cover colors MexaPad applied.** The controller can't report a color another app set.
-- **Notifications show "Windows PowerShell" as the sender.** MexaPad borrows its app ID to show a toast without an installer. Only the icon is MexaPad's.
-- **Xbox controllers aren't supported.** They estimate charge from battery voltage, and rechargeable packs fool that estimate. No app can read a more accurate level.
+| Limitation | Why | What it means for you |
+|---|---|---|
+| **Battery percent is approximate** | The controller reports a level, not a percent. MexaPad uses the Linux `hid-sony` mapping: 0–9 on battery, 0–10 while charging, 11 when full. | Expect 10% steps. |
+| **Brightness is simulated** | The DS4 has no brightness setting, so MexaPad dims the RGB values. | Very low brightness shifts the color a little. |
+| **The color isn't stored on the controller** | It resets when the controller turns off. | MexaPad sets it again the next time it sees that controller. |
+| **Power off needs Bluetooth** | MexaPad drops the Bluetooth link (`IOCTL_BTH_DISCONNECT_DEVICE`) and the controller shuts itself down, like on a PS4. | On a cable the controller stays on. |
+| **Distinct colors only know MexaPad's colors** | The controller can't report a color another app set. | Steam or DS4Windows colors aren't checked. |
+| **Steam Input can take over** | Steam sets the light bar and grabs the PS button. | See [Using MexaPad with Steam](#using-mexapad-with-steam). |
+| **No Xbox controllers** | They estimate charge from voltage, and rechargeable packs fool that estimate. | No app can read a more accurate level. |
 
 ## Under the hood
 
-```
-discovery → manager → worker (one per controller) → ds4.parse_report → ControllerState → gui / terminal_view
- (group by MAC)  (tabs, colors)   (HID thread)            (bytes)          (neutral model)   (presentation)
+```mermaid
+flowchart LR
+    HID[("Controller<br>USB / Bluetooth")] --> D[discovery<br><sub>groups interfaces by MAC</sub>]
+    D --> M[manager<br><sub>tabs, names, colors</sub>]
+    M --> W[worker<br><sub>one HID thread per controller</sub>]
+    W --> P[ds4.parse_report<br><sub>bytes → ControllerState</sub>]
+    P --> UI[gui / terminal_view]
+    UI -- color, power off --> M
+    W -- lightbar report --> HID
 ```
 
-- `ds4.py` turns raw input reports into a `ControllerState`. USB sends report `0x01`; Bluetooth sends `0x11` with the same layout shifted by two bytes.
-- `lightbar.py` builds output reports: `0x05` over USB, `0x11` over Bluetooth with a CRC-32 at the end.
-- `discovery.py` groups HID interfaces into physical controllers by MAC: the Bluetooth serial number, or feature report `0x81` over USB.
-- `manager.py` keeps one worker, one name and one color per controller. `colors.py` decides when two colors are too close, using a perceptual distance.
-- `worker.py` owns one HID session on a background thread and sends events to the UI. `idle.py` decides when a controller has been left alone.
-- `bluetooth.py` powers a controller off. `battery_alerts.py` sends the low battery notification. `settings.py` saves colors and preferences atomically.
-- `tools/peek.py` prints raw reports, which helps when mapping a new controller.
+| Module | Job |
+|---|---|
+| `ds4.py` | Turns input reports into a neutral `ControllerState`. USB sends `0x01`; Bluetooth sends `0x11` with the same layout two bytes later. |
+| `lightbar.py` | Builds output reports: `0x05` over USB, `0x11` over Bluetooth with a CRC-32 at the end. |
+| `discovery.py` | Groups HID interfaces into physical controllers by MAC: the Bluetooth serial number, or feature report `0x81` over USB. |
+| `manager.py` · `colors.py` | One worker, name and color per controller. Two colors are "too close" by perceptual distance. |
+| `worker.py` · `idle.py` | Owns one HID session on a background thread, sends events to the UI, and notices when a controller is left alone. |
+| `bluetooth.py` · `battery_alerts.py` · `settings.py` | Bluetooth power off, notifications, and settings saved atomically. |
+| `tools/peek.py` | Prints raw reports: handy when mapping a new controller. |
 
-The whole thing is plain Python: `tkinter` for the window, `hidapi` to talk to the controller, and `ctypes` for the two Windows calls (Bluetooth power off and the taskbar identity). There are no other dependencies.
+Plain Python: `tkinter` for the window, `hidapi` to talk to the controller, and `ctypes` for two Windows calls (Bluetooth power off and the taskbar identity). No other dependencies.
 
 ## Development
 
@@ -201,8 +316,12 @@ python -m pytest
 python -m mypy
 ```
 
-- `typings/hid.pyi` is a hand-written type stub: `hidapi` is a compiled module without type information.
-- The app icon and this README's banner are drawn in code with Pillow: `python tools/make_icon.py` and `python tools/make_banner.py`.
+| Tool | What it does |
+|---|---|
+| `typings/hid.pyi` | Hand-written type stub: `hidapi` is a compiled module without type information. |
+| `tools/make_icon.py` | Draws the app icon with Pillow. |
+| `tools/make_banner.py` | Draws this README's banner. |
+| `tools/make_screenshots.py` | Opens the real window with simulated controllers and captures the manual images in `docs/manual/`. Keep the top-left of the screen clear while it runs. |
 
 ## License
 
