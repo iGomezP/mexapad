@@ -128,6 +128,7 @@ class ControllerManager:
 
     def set_idle_minutes(self, minutes: int) -> None:
         """Power off Bluetooth controllers left alone this long; 0 turns it off."""
+        log.debug("auto power off set to %s min", minutes)
         self.settings.idle_minutes = minutes
         for worker in self._workers.values():
             worker.set_idle_timeout(minutes * 60)
