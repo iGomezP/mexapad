@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
 from mexapad.ds4 import UnsupportedReportError, parse_report, raw_fields
 from mexapad.hid_source import SUPPORTED_PRODUCTS, find_controller
@@ -13,6 +14,14 @@ from mexapad.state import ControllerState
 
 READ_TIMEOUT_MS = 100
 RECONNECT_DELAY_S = 1.0
+
+
+class Session(Protocol):
+    bluetooth: bool
+
+    def read(self, timeout_ms: int) -> list[int]: ...
+    def set_lightbar(self, rgb: Rgb) -> None: ...
+    def close(self) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -51,7 +60,7 @@ class ControllerWorker:
         self,
         events: queue.Queue,
         enumerate_devices: Callable[[], list[dict]],
-        open_session: Callable[[dict], object],
+        open_session: Callable[[dict], Session],
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.events = events
@@ -60,7 +69,7 @@ class ControllerWorker:
         self._sleep = sleep
         self._commands: queue.Queue[Rgb] = queue.Queue()
         self._stop = threading.Event()
-        self._session = None
+        self._session: Session | None = None
 
     def request_color(self, rgb: Rgb) -> None:
         self._commands.put(rgb)
@@ -89,19 +98,21 @@ class ControllerWorker:
             self._sleep(RECONNECT_DELAY_S)
             return
         try:
-            self._session = self._open_session(info)
+            session = self._open_session(info)
         except OSError as error:
             self.events.put(Disconnected(f"Could not open the controller: {error}"))
             self._sleep(RECONNECT_DELAY_S)
             return
+        self._session = session
         self.events.put(
             Connected(
                 model=SUPPORTED_PRODUCTS[info["product_id"]],
-                bluetooth=self._session.bluetooth,
+                bluetooth=session.bluetooth,
             )
         )
 
     def _apply_pending_colors(self) -> None:
+        assert self._session is not None
         while not self._commands.empty():
             rgb = self._commands.get_nowait()
             try:
@@ -112,6 +123,7 @@ class ControllerWorker:
                 self.events.put(ColorApplied(rgb))
 
     def _read_once(self) -> None:
+        assert self._session is not None
         try:
             report = self._session.read(READ_TIMEOUT_MS)
         except OSError:

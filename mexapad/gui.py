@@ -265,9 +265,10 @@ class MexaPadWindow:
 
     def _read_fields(self) -> Rgb | None:
         try:
-            rgb = tuple(int(self.rgb_vars[key].get()) for key in "RGB")
+            red, green, blue = (int(self.rgb_vars[key].get()) for key in "RGB")
         except ValueError:
             return None
+        rgb = (red, green, blue)
         return rgb if all(0 <= value <= 255 for value in rgb) else None
 
     def _preview_from_fields(self) -> None:

@@ -1,0 +1,70 @@
+# MexaPad
+
+See your DualShock 4 battery, watch every button live, and change the light bar color from a small desktop app.
+
+![MexaPad main window](docs/screenshot.png)
+
+## What it does
+
+| Feature | Details |
+|---|---|
+| Battery | Percent, raw level and charge status: on battery, charging or charged |
+| Live buttons | Face buttons, D-pad (with diagonals), L1/R1/L2/R2, L3/R3, Share, Options, PS, touchpad click, analog L2/R2 |
+| Light bar | Presets or any RGB color, over USB or Bluetooth |
+| Connection | Finds the controller automatically and reconnects after it drops |
+
+Works with the DualShock 4 v1 (`0x05C4`), v2 (`0x09CC`) and the USB wireless adapter (`0x0BA0`). The code keeps the HID protocol behind a small parser, so other controllers such as the DualSense can be added as new protocol modules.
+
+## Quick start (Windows)
+
+Requires Python 3.12+.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m mexapad
+```
+
+Pair the controller over Bluetooth (hold **Share + PS** until the light bar flashes) or plug it in with a USB cable.
+
+### Other modes
+
+```powershell
+python -m mexapad --terminal        # live state in the terminal
+python -m mexapad --color 7C5CFF    # set the light bar and exit
+```
+
+## Known limitations
+
+- **Steam Input** takes over the controller: it can reset the light bar and opens Big Picture on the PS button. Close Steam, or turn off *PlayStation Controller Support* in Steam → Settings → Controller.
+- **Battery percent is approximate.** The controller reports a level, not a percent. MexaPad follows the mapping used by the Linux `hid-sony` driver: on battery the level goes 0–9, on cable 0–10 while charging and 11 when full.
+- The light bar color is not saved on the controller: it resets when the controller turns off.
+
+## How it works
+
+```
+hid_source  →  ds4.parse_report  →  ControllerState  →  view_model  →  gui / terminal_view
+   (HID)          (bytes)            (neutral model)      (text)          (presentation)
+```
+
+- `ds4.py` turns input reports into a `ControllerState`. USB sends report `0x01`; Bluetooth sends `0x11` with the same layout shifted by two bytes.
+- `lightbar.py` builds output reports: `0x05` over USB, `0x11` over Bluetooth with a CRC-32 at the end.
+- `worker.py` owns the HID session on a background thread and publishes events to the UI.
+- `tools/peek.py` prints raw reports, useful when exploring a new controller.
+
+## Development
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest
+python -m mypy
+```
+
+`typings/hid.pyi` is a hand-maintained stub: `hidapi` is a compiled module without type information.
+
+## License
+
+MIT © 2026 [Zevaken](https://zevaken.com/en/)
+
+MexaPad is an independent project and is not affiliated with or endorsed by Sony Interactive Entertainment.
