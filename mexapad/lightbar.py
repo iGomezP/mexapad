@@ -47,27 +47,33 @@ def _check_rgb(rgb: Rgb) -> None:
         raise InvalidColorError(f"Invalid color {rgb}: each channel must be 0-255")
 
 
-def _write_payload(report: bytearray, payload_index: int, rgb: Rgb) -> None:
+NO_FLASH = (0, 0)
+
+
+def _write_payload(
+    report: bytearray, payload_index: int, rgb: Rgb, flash: tuple[int, int]
+) -> None:
     start = payload_index + RGB_OFFSET_IN_PAYLOAD
     report[start : start + 3] = bytes(rgb)
+    report[start + 3 : start + 5] = bytes(flash)  # on/off durations, ~10 ms units
 
 
-def build_usb_report(rgb: Rgb) -> bytes:
+def build_usb_report(rgb: Rgb, flash: tuple[int, int] = NO_FLASH) -> bytes:
     _check_rgb(rgb)
     report = bytearray(USB_OUTPUT_LENGTH)
     report[0] = USB_OUTPUT_REPORT_ID
     report[USB_FLAGS_INDEX] = ENABLE_RUMBLE_LED_FLASH
-    _write_payload(report, USB_PAYLOAD_INDEX, rgb)
+    _write_payload(report, USB_PAYLOAD_INDEX, rgb, flash)
     return bytes(report)
 
 
-def build_bluetooth_report(rgb: Rgb) -> bytes:
+def build_bluetooth_report(rgb: Rgb, flash: tuple[int, int] = NO_FLASH) -> bytes:
     _check_rgb(rgb)
     report = bytearray(BT_OUTPUT_LENGTH)
     report[0] = BT_OUTPUT_REPORT_ID
     report[1] = BT_HID_AND_CRC_FLAGS
     report[BT_FLAGS_INDEX] = ENABLE_RUMBLE_LED_FLASH
-    _write_payload(report, BT_PAYLOAD_INDEX, rgb)
+    _write_payload(report, BT_PAYLOAD_INDEX, rgb, flash)
     crc = zlib.crc32(bytes([BT_OUTPUT_HEADER]) + report[:BT_CRC_INDEX])
     report[BT_CRC_INDEX:] = crc.to_bytes(4, "little")
     return bytes(report)

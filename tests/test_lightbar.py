@@ -83,3 +83,16 @@ def test_apply_brightness_scales_each_channel(rgb, percent, expected):
 def test_apply_brightness_rejects_out_of_range_percent(percent):
     with pytest.raises(InvalidColorError, match="0-100"):
         apply_brightness((1, 2, 3), percent)
+
+
+def test_usb_report_carries_flash_timing():
+    report = build_usb_report((1, 2, 3), flash=(0x20, 0x10))
+
+    assert report[9:11] == bytes([0x20, 0x10])
+
+
+def test_bluetooth_report_carries_flash_timing_and_valid_crc():
+    report = build_bluetooth_report((1, 2, 3), flash=(0x20, 0x10))
+
+    assert report[11:13] == bytes([0x20, 0x10])
+    assert zlib.crc32(bytes([BT_OUTPUT_HEADER]) + report) == CRC32_RESIDUE
