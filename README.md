@@ -347,6 +347,8 @@ python -m mypy
 | `typings/hid.pyi` | Hand-written type stub: `hidapi` is a compiled module without type information. |
 | `tools/make_icon.py` | Draws the app icon with Pillow. |
 | `tools/make_banner.py` | Draws this README's banner. |
+| `tools/make_lab_image.py` | Draws the 1920×1080 image for the ZEVAKEN Lab card on zevaken.com. |
+| `tools/make_social_image.py` | Draws the 1280×640 social preview uploaded to the GitHub repository. |
 | `packaging/` | PyInstaller spec and Inno Setup script for the Windows build. See [docs/releasing.md](docs/releasing.md). |
 | `tools/make_screenshots.py` | Opens the real window with simulated controllers and captures the manual images in `docs/manual/`. Keep the top-left of the screen clear while it runs. |
 
