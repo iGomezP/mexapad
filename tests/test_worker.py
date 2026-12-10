@@ -250,3 +250,17 @@ def test_turning_the_glow_off_while_charging_restores_the_color():
     worker.step()
 
     assert session.written[-1] == ((1, 2, 3), (0, 0))
+
+
+def test_glow_stops_at_100_percent_while_still_on_cable():
+    # Level 10 on cable shows 100% but is not "charged" (level 11) yet.
+    at_100 = 0x1A
+    clock = Clock()
+    session = FakeSession([bt_report(status=CHARGING)] * 2 + [bt_report(status=at_100)] * 2)
+    worker, _events = make_worker(session, clock)
+    worker.set_charging_glow(True)
+
+    run_reports(worker, clock, [CHARGING] * 2 + [at_100] * 2)
+
+    assert session.written[-1] == ((1, 2, 3), (0, 0))
+    assert session.written[-2] != ((1, 2, 3), (0, 0))  # the color returns once, not every report

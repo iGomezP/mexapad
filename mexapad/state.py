@@ -60,3 +60,12 @@ class ControllerState:
         if self.battery_level > FULL_LEVEL:
             return ChargeStatus.CHARGED
         return ChargeStatus.CHARGING
+
+    @property
+    def charging_below_full(self) -> bool:
+        """On cable and under 100%: the charging glow applies.
+
+        Level 10 on cable already reads 100% but stays "charging" until the
+        controller reports 11, which can take a long time or not come at all.
+        """
+        return self.charge_status is ChargeStatus.CHARGING and self.battery_percent < 100

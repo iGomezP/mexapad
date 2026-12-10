@@ -37,3 +37,13 @@ def test_battery_percent_follows_cable_scale(level, cable, percent):
 )
 def test_charge_status(level, cable, status):
     assert make_state(level, cable).charge_status is status
+
+
+def test_charging_below_full_stops_at_level_10_on_cable():
+    def on_cable(level):
+        return ControllerState(battery_level=level, is_charging=True, pressed=frozenset())
+
+    assert on_cable(9).charging_below_full
+    assert not on_cable(10).charging_below_full  # reads 100%, still "charging"
+    assert not on_cable(11).charging_below_full
+    assert not ControllerState(battery_level=3, is_charging=False, pressed=frozenset()).charging_below_full

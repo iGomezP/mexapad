@@ -453,7 +453,7 @@ class MexaPadWindow:
         tab = self.tabs.get(self.selected or "")
         return (
             tab is not None and tab.state is not None and self.manager.settings.charging_glow
-            and tab.state.charge_status is ChargeStatus.CHARGING
+            and tab.state.charging_below_full
         )
 
     def _show_brightness(self) -> None:

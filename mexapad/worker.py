@@ -203,17 +203,18 @@ class ControllerWorker:
             return
         buttons, status = raw_fields(report)
         self.events.put(StateUpdated(self.key, state, raw_buttons=buttons, raw_status=status))
-        self._follow_charge(state.charge_status)
+        self._follow_charge(state)
         if self._idle.update(state, self._clock()):
             log.debug("%s idle for %s s", self.key, self._idle.timeout_s)
             self.events.put(IdleExpired(self.key))
 
-    def _follow_charge(self, status: ChargeStatus) -> None:
+    def _follow_charge(self, state: ControllerState) -> None:
+        status = state.charge_status
         changed = self._charge is not None and status is not self._charge
         self._charge = status
         if self._restore is not None:
             return  # Blink to find owns the light bar for now
-        if self._glow_enabled and status is ChargeStatus.CHARGING:
+        if self._glow_enabled and state.charging_below_full:
             now = self._clock()
             if not self._glowing or now >= self._next_glow:
                 self._glowing = True
