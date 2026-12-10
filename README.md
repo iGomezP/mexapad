@@ -63,6 +63,18 @@ MexaPad doesn't try to replace anything. It covers a different job, and it can r
 
 ## Quick start (Windows)
 
+### Install (recommended)
+
+1. Open the **Releases** page of this repository and download `MexaPad-x.y.z-setup.exe`.
+2. Run it. It installs for your user only, so it doesn't ask for admin rights, and adds MexaPad to the Start menu.
+3. Windows SmartScreen may say *"Windows protected your PC"*: the installer isn't code-signed yet. Click **More info → Run anyway**.
+
+Prefer no installer? Download `MexaPad-x.y.z-portable.zip`, unzip it anywhere and run `MexaPad.exe`. Notifications then show "Windows PowerShell" as the sender (see [Troubleshooting](#troubleshooting)).
+
+To uninstall: *Windows Settings → Apps → Installed apps → MexaPad → Uninstall*. Your settings stay in `%APPDATA%\MexaPad`; delete that folder too for a clean removal.
+
+### Run from source
+
 You need **Python 3.12 or newer** ([python.org](https://www.python.org/downloads/)).
 
 1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it with git.
@@ -75,9 +87,10 @@ You need **Python 3.12 or newer** ([python.org](https://www.python.org/downloads
    python -m mexapad
    ```
 
-3. Connect a controller:
-   - **Cable:** plug in a micro USB cable that carries data (some only charge).
-   - **Bluetooth:** hold **Share + PS** until the light bar flashes quickly, then pair it in *Windows Settings → Bluetooth & devices*.
+### Connect a controller
+
+- **Cable:** plug in a micro USB cable that carries data (some only charge).
+- **Bluetooth:** hold **Share + PS** until the light bar flashes quickly, then pair it in *Windows Settings → Bluetooth & devices*.
 
 The window finds the controller by itself within a couple of seconds.
 
@@ -243,8 +256,8 @@ Right-click the game in your library → **Properties → Controller** → **Dis
 | **My color goes away** | Steam Input probably changed it: see [Using MexaPad with Steam](#using-mexapad-with-steam). The color is also lost when the controller turns off; MexaPad sets it again when the controller comes back. |
 | **Power off does nothing** | It only works over Bluetooth. On a cable, USB keeps the controller powered. |
 | **The battery jumps 10% at a time** | That's the controller: on battery it reports its level in 10% steps. |
-| **Notifications say "Windows PowerShell"** | MexaPad borrows that app ID to show notifications without an installer. The icon is MexaPad's. |
-| **Something else is off** | Run `python -m mexapad --debug`, reproduce it, and attach `%APPDATA%\MexaPad\debug.log` to an issue. |
+| **Notifications say "Windows PowerShell"** | Without the installer's Start menu shortcut, MexaPad borrows that app ID to show notifications. The icon is MexaPad's. Install with the setup file and they show "MexaPad". |
+| **Something else is off** | Run `python -m mexapad --debug` (installed copy: `MexaPad.exe --debug` from `%LOCALAPPDATA%\Programs\MexaPad`), reproduce it, and attach `%APPDATA%\MexaPad\debug.log` to an issue. |
 
 ## Supported controllers
 
@@ -328,6 +341,7 @@ python -m mypy
 | `typings/hid.pyi` | Hand-written type stub: `hidapi` is a compiled module without type information. |
 | `tools/make_icon.py` | Draws the app icon with Pillow. |
 | `tools/make_banner.py` | Draws this README's banner. |
+| `packaging/` | PyInstaller spec and Inno Setup script for the Windows build. See [docs/releasing.md](docs/releasing.md). |
 | `tools/make_screenshots.py` | Opens the real window with simulated controllers and captures the manual images in `docs/manual/`. Keep the top-left of the screen clear while it runs. |
 
 ## License

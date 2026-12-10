@@ -1,16 +1,29 @@
 """Battery notifications: low battery once per discharge, full once per charge."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from mexapad.resources import ICON_PNG
+from mexapad.resources import APP_USER_MODEL_ID, ICON_PNG
 from mexapad.state import ChargeStatus, ControllerState
 
 LOW_BATTERY_PERCENT = 20
 # Show toasts as Windows PowerShell: an app id every Windows install knows.
 POWERSHELL_APP_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
+# The installer adds this shortcut with MexaPad's app id: then toasts name MexaPad.
+SHORTCUT_NAME = "MexaPad.lnk"
+
+
+def start_menu_programs() -> Path:
+    return Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+
+
+def toast_app_id(programs: Path | None = None) -> str:
+    """MexaPad's own app id once installed; Windows PowerShell's before that."""
+    folder = start_menu_programs() if programs is None else programs
+    return APP_USER_MODEL_ID if (folder / SHORTCUT_NAME).is_file() else POWERSHELL_APP_ID
 
 
 class LowBatteryWatch:
@@ -49,7 +62,7 @@ class FullChargeWatch:
         self._below_full.pop(key, None)
 
 
-def toast_script(title: str, body: str, icon: Path | None = None) -> str:
+def toast_script(title: str, body: str, icon: Path | None = None, app_id: str = POWERSHELL_APP_ID) -> str:
     def text(value: str) -> str:
         return escape(value).replace("'", "''")  # XML first, then PowerShell quotes
 
@@ -65,7 +78,7 @@ def toast_script(title: str, body: str, icon: Path | None = None) -> str:
         "$xml = New-Object Windows.Data.Xml.Dom.XmlDocument;"
         f"$xml.LoadXml('{xml}');"
         "$toast = [Windows.UI.Notifications.ToastNotification]::new($xml);"
-        f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{POWERSHELL_APP_ID}').Show($toast)"
+        f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{app_id}').Show($toast)"
     )
 
 
@@ -75,7 +88,7 @@ def show_toast(title: str, body: str) -> None:
         return
     try:
         subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", toast_script(title, body, ICON_PNG)],
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", toast_script(title, body, ICON_PNG, toast_app_id())],
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
     except OSError:

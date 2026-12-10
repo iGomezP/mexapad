@@ -111,3 +111,28 @@ def test_full_charge_is_announced_again_after_the_next_charge():
         watch.check("k", state)
 
     assert watch.check("k", on_cable(11)) is True
+
+
+def test_toasts_use_powershell_until_the_installer_adds_the_shortcut(tmp_path):
+    from mexapad.battery_alerts import POWERSHELL_APP_ID, toast_app_id
+    from mexapad.resources import APP_USER_MODEL_ID
+
+    assert toast_app_id(tmp_path) == POWERSHELL_APP_ID
+    (tmp_path / "MexaPad.lnk").write_bytes(b"")
+    assert toast_app_id(tmp_path) == APP_USER_MODEL_ID
+
+
+def test_toast_script_names_the_given_app_id():
+    assert "CreateToastNotifier('Zevaken.MexaPad')" in toast_script("Low", "10% left", app_id="Zevaken.MexaPad")
+
+
+def test_installer_shortcut_carries_the_app_id_toasts_use():
+    from pathlib import Path
+
+    from mexapad.battery_alerts import SHORTCUT_NAME
+    from mexapad.resources import APP_USER_MODEL_ID
+
+    script = (Path(__file__).parents[1] / "packaging" / "mexapad.iss").read_text(encoding="utf-8")
+
+    assert f'Name: "{{userprograms}}\\{SHORTCUT_NAME.removesuffix(".lnk")}"' in script
+    assert f'AppUserModelID: "{APP_USER_MODEL_ID}"' in script
