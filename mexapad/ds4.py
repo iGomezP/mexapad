@@ -93,3 +93,9 @@ def parse_report(report: list[int]) -> ControllerState:
         l2_analog=report[L2_ANALOG_INDEX + offset],
         r2_analog=report[R2_ANALOG_INDEX + offset],
     )
+
+
+def raw_fields(report: list[int]) -> tuple[int, int]:
+    """Return the raw (buttons, status) bytes, for diagnostics."""
+    offset = REPORT_OFFSETS[report[0]]
+    return report[BUTTONS_INDEX + offset], report[STATUS_INDEX + offset]
