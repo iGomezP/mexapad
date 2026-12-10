@@ -10,7 +10,8 @@ See your DualShock 4 battery, watch every button live, and change the light bar 
 |---|---|
 | Battery | Percent, raw level and charge status: on battery, charging or charged |
 | Live buttons | Face buttons, D-pad (with diagonals), L1/R1/L2/R2, L3/R3, Share, Options, PS, touchpad click, analog L2/R2 |
-| Light bar | Presets or any RGB color, over USB or Bluetooth |
+| Sticks | Live position of both sticks, highlighted when pressed (L3/R3) |
+| Light bar | Presets or any RGB color, plus brightness, over USB or Bluetooth |
 | Connection | Finds the controller automatically and reconnects after it drops |
 
 Works with the DualShock 4 v1 (`0x05C4`), v2 (`0x09CC`) and the USB wireless adapter (`0x0BA0`). The code keeps the HID protocol behind a small parser, so other controllers such as the DualSense can be added as new protocol modules.
@@ -39,6 +40,7 @@ python -m mexapad --color 7C5CFF    # set the light bar and exit
 
 - **Steam Input** takes over the controller: it can reset the light bar and opens Big Picture on the PS button. Close Steam, or turn off *PlayStation Controller Support* in Steam → Settings → Controller.
 - **Battery percent is approximate.** The controller reports a level, not a percent. MexaPad follows the mapping used by the Linux `hid-sony` driver: on battery the level goes 0–9, on cable 0–10 while charging and 11 when full.
+- Brightness has no setting of its own on the DS4: MexaPad dims the RGB values, so very low brightness also shifts the color slightly.
 - The light bar color is not saved on the controller: it resets when the controller turns off.
 
 ## How it works
