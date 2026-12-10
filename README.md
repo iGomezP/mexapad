@@ -40,6 +40,7 @@ Pair the controller over Bluetooth (hold **Share + PS** until the light bar flas
 ```powershell
 python -m mexapad --terminal        # live state in the terminal
 python -m mexapad --color 7C5CFF    # set the light bar of the first controller and exit
+python -m mexapad --debug           # log connections and light bar writes to debug.log
 ```
 
 ## Known limitations

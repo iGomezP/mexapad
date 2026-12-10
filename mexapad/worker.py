@@ -1,5 +1,6 @@
 """Background loop that owns one controller's HID session and publishes events."""
 
+import logging
 import queue
 import threading
 import time
@@ -12,6 +13,8 @@ from mexapad.ds4 import UnsupportedReportError, parse_report, raw_fields
 from mexapad.idle import IdleTracker
 from mexapad.lightbar import Rgb
 from mexapad.state import ControllerState
+
+log = logging.getLogger(__name__)
 
 READ_TIMEOUT_MS = 100
 NO_FLASH = (0, 0)
@@ -125,7 +128,9 @@ class ControllerWorker:
     def _connect(self) -> None:
         try:
             self._session = self._open_session(self.info)
+            log.debug("%s opened %s", self.key, self.info.get("path"))
         except OSError as error:
+            log.debug("%s could not open: %s", self.key, error)
             self.events.put(WorkerError(self.key, f"Could not open the controller: {error}"))
             self.finished = True
 
@@ -151,6 +156,7 @@ class ControllerWorker:
 
     def _write(self, rgb: Rgb, flash: tuple[int, int]) -> bool:
         assert self._session is not None
+        log.debug("%s light bar %s flash %s", self.key, "#{:02X}{:02X}{:02X}".format(*rgb), flash)
         try:
             self._session.set_lightbar(rgb, flash)
         except OSError as error:
@@ -162,7 +168,8 @@ class ControllerWorker:
         assert self._session is not None
         try:
             report = self._session.read(READ_TIMEOUT_MS)
-        except OSError:
+        except OSError as error:
+            log.debug("%s read failed: %s", self.key, error)
             self._close_session()
             self.finished = True
             return
@@ -175,6 +182,7 @@ class ControllerWorker:
         buttons, status = raw_fields(report)
         self.events.put(StateUpdated(self.key, state, raw_buttons=buttons, raw_status=status))
         if self._idle.update(state, self._clock()):
+            log.debug("%s idle for %s s", self.key, self._idle.timeout_s)
             self.events.put(IdleExpired(self.key))
 
     def _close_session(self) -> None:

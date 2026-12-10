@@ -4,6 +4,7 @@ scan() is meant to run on a single thread (the UI loop); workers run on
 their own threads and only talk back through the events queue.
 """
 
+import logging
 import queue
 import threading
 from collections.abc import Callable
@@ -15,6 +16,9 @@ from mexapad.lightbar import Rgb, apply_brightness
 from mexapad.settings import Settings
 from mexapad.view_model import color_hex
 from mexapad.worker import ControllerFound, ControllerLost
+
+
+log = logging.getLogger(__name__)
 
 
 class Worker(Protocol):
@@ -151,6 +155,7 @@ class ControllerManager:
             return "Unplug the cable first: the controller stays on while it is plugged in."
         if controller.mac is None or self._disconnect is None:
             return "Cannot power off: the controller's address is unknown."
+        log.debug("%s power off", key)
         try:
             self._disconnect(controller.mac)
         except OSError as error:
@@ -177,6 +182,7 @@ class ControllerManager:
         remembered = self.settings.colors.get(controller.mac) if controller.mac else None
         color = self.colors.assign_default(key, remembered) if controller.supported else None
         # Announce first, so the UI knows the controller before its first state.
+        log.debug("%s found: %s, %s, color %s", key, controller.model, controller.connection, color)
         self.events.put(ControllerFound(controller, self._names[key], color))
         if controller.supported:
             self._spawn(controller)
@@ -186,6 +192,7 @@ class ControllerManager:
         self._controllers[key] = controller
         current = self.colors.color_of(key)
         color, brightness = current if current else (None, 100)
+        log.debug("%s changed: %s", key, controller.connection)
         self.events.put(ControllerFound(controller, self._names[key], color, brightness))
         if not controller.supported:
             return
@@ -208,6 +215,7 @@ class ControllerManager:
             worker.request_color(apply_brightness(*current))
 
     def _lose(self, key: str) -> None:
+        log.debug("%s lost", key)
         del self._controllers[key]
         worker = self._workers.pop(key, None)
         if worker is not None:

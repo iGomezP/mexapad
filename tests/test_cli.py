@@ -23,3 +23,8 @@ def test_invalid_color_exits_with_usage_error(capsys):
 
     assert exit_info.value.code == 2
     assert "expected RRGGBB" in capsys.readouterr().err
+
+
+def test_debug_flag_defaults_off():
+    assert parse_args([]).debug is False
+    assert parse_args(["--debug"]).debug is True

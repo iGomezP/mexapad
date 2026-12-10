@@ -177,3 +177,14 @@ def test_idle_controller_publishes_idle_expired_once():
         worker.step()
 
     assert [e for e in drain(events) if isinstance(e, IdleExpired)] == [IdleExpired("k")]
+
+
+def test_light_bar_writes_are_logged(caplog):
+    caplog.set_level("DEBUG", logger="mexapad")
+    worker, _events = make_worker(FakeSession())
+
+    worker.step()
+    worker.request_color((1, 2, 3))
+    worker.step()
+
+    assert "k light bar #010203 flash (0, 0)" in caplog.text

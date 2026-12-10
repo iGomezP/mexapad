@@ -1,6 +1,7 @@
 """Entry point: `python -m mexapad` opens the desktop window."""
 
 import argparse
+import logging
 import queue
 import sys
 import time
@@ -13,6 +14,7 @@ from mexapad.hid_source import (
     list_sony_devices,
 )
 from mexapad.lightbar import InvalidColorError, parse_hex_color
+from mexapad.settings import default_path
 from mexapad.terminal_view import render
 from mexapad.worker import ControllerFound, ControllerLost, StateUpdated
 
@@ -41,6 +43,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         type=_color,
         metavar="RRGGBB",
         help="set the light bar color (e.g. 7C5CFF) and exit",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="log connections and every light bar write to debug.log next to settings.json",
     )
     return parser.parse_args(argv)
 
@@ -89,6 +96,14 @@ def run_terminal() -> None:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    if args.debug:
+        log_path = default_path().with_name("debug.log")
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        logging.basicConfig(
+            filename=log_path, level=logging.DEBUG,
+            format="%(asctime)s %(threadName)s %(name)s %(message)s",
+        )
+        print(f"Logging to {log_path}")
     if args.color is not None:
         set_color_once(args.color)
     elif args.terminal:
