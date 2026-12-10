@@ -20,6 +20,7 @@ class Worker(Protocol):
     finished: bool
 
     def stop(self) -> None: ...
+    def set_idle_timeout(self, seconds: float) -> None: ...
     def request_color(self, rgb: Rgb) -> None: ...
     def request_identify(self, rgb: Rgb) -> None: ...
 
@@ -37,17 +38,20 @@ class ControllerManager:
         read_usb_mac: Callable[[dict], str | None],
         make_worker: Callable[[str, dict, queue.Queue], Worker],
         start_worker: Callable[[Worker], None] = start_thread,
+        disconnect: Callable[[str], None] | None = None,
     ) -> None:
         self.events = events
         self._enumerate_devices = enumerate_devices
         self._read_usb_mac = read_usb_mac
         self._make_worker = make_worker
         self._start_worker = start_worker
+        self._disconnect = disconnect
         self._mac_cache: dict[bytes, str | None] = {}
         self._controllers: dict[str, DiscoveredController] = {}
         self._workers: dict[str, Worker] = {}
         self._names: dict[str, str] = {}
         self.colors = ColorRegistry()
+        self.idle_minutes = 0
 
     def name_of(self, key: str) -> str:
         return self._names[key]
@@ -108,6 +112,27 @@ class ControllerManager:
         shown = apply_brightness(rgb, brightness) if brightness else rgb
         self._workers[key].request_identify(shown)
 
+    def set_idle_minutes(self, minutes: int) -> None:
+        """Power off Bluetooth controllers left alone this long; 0 turns it off."""
+        self.idle_minutes = minutes
+        for worker in self._workers.values():
+            worker.set_idle_timeout(minutes * 60)
+
+    def power_off(self, key: str) -> str | None:
+        """Turn a Bluetooth controller off, or return why it cannot be."""
+        controller = self._controllers.get(key)
+        if controller is None:
+            return "The controller is no longer connected."
+        if controller.usb is not None:
+            return "Unplug the cable first: the controller stays on while it is plugged in."
+        if controller.mac is None or self._disconnect is None:
+            return "Cannot power off: the controller's address is unknown."
+        try:
+            self._disconnect(controller.mac)
+        except OSError as error:
+            return f"Could not power off: {error}"
+        return None
+
     def stop_all(self) -> None:
         for worker in self._workers.values():
             worker.stop()
@@ -151,6 +176,7 @@ class ControllerManager:
             self._workers[key].stop()
         worker = self._make_worker(key, controller.preferred, self.events)
         self._workers[key] = worker
+        worker.set_idle_timeout(self.idle_minutes * 60)
         self._start_worker(worker)
         current = self.colors.color_of(key)
         if current is not None:

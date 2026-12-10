@@ -4,6 +4,7 @@ from mexapad.worker import (
     IDENTIFY_FLASH,
     IDENTIFY_SECONDS,
     ColorApplied,
+    IdleExpired,
     ControllerWorker,
     StateUpdated,
     WorkerError,
@@ -162,3 +163,17 @@ def test_identify_flashes_then_restores_solid_color():
     worker.step()
 
     assert session.written == [((9, 9, 9), IDENTIFY_FLASH), ((9, 9, 9), (0, 0))]
+
+
+def test_idle_controller_publishes_idle_expired_once():
+    clock = Clock()
+    session = FakeSession([bt_report(), bt_report(), bt_report()])
+    worker, events = make_worker(session, clock)
+    worker.set_idle_timeout(60)
+
+    worker.step()
+    for now in (0, 61, 62):
+        clock.now = now
+        worker.step()
+
+    assert [e for e in drain(events) if isinstance(e, IdleExpired)] == [IdleExpired("k")]

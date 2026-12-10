@@ -26,6 +26,7 @@ from mexapad.worker import (
     ControllerFound,
     ControllerLost,
     StateUpdated,
+    IdleExpired,
     WorkerError,
 )
 
@@ -33,6 +34,8 @@ SIDEBAR_WIDTH = 220
 WIDTH, HEIGHT = 1040, 780
 POLL_MS = 30
 SCAN_MS = 1500
+IDLE_CHOICES = [0, 5, 10, 15, 30, 60]  # minutes; 0 = never
+DEFAULT_IDLE_MINUTES = 10
 SIGNATURE_URL = "https://zevaken.com/en/"
 
 BG = "#0F1117"
@@ -148,6 +151,7 @@ class MexaPadWindow:
 
             manager_factory = build_manager
         self.manager = manager_factory(self.events)
+        self.manager.set_idle_minutes(DEFAULT_IDLE_MINUTES)
 
         self._draw_static()
         self._select_color(DEFAULT_COLOR)
@@ -193,6 +197,13 @@ class MexaPadWindow:
         )
         for item in self.identify_items:
             self._clickable(item, self._identify)
+        power_items = (
+            self._round_rect(712, 32, 852, 64, 16, fill=IDLE, outline=BORDER),
+            self._text(782, 48, "Power off ⏻", self.f_body_bold, TEXT, anchor="center"),
+        )
+        for item in power_items:
+            self._clickable(item, self._power_off)
+        self.header_items = self.identify_items + power_items
 
         self._draw_battery_card()
         self._draw_buttons_card()
@@ -430,6 +441,20 @@ class MexaPadWindow:
             self._note("Sending color…", MUTED)
             self._draw_sidebar()
 
+    def _power_off(self) -> None:
+        if self.selected is None:
+            return
+        problem = self.manager.power_off(self.selected)
+        if problem is None:
+            self._note("Powering off…", MUTED)
+        else:
+            self._note(problem, RED)
+
+    def _cycle_idle(self) -> None:
+        index = IDLE_CHOICES.index(self.manager.idle_minutes) if self.manager.idle_minutes in IDLE_CHOICES else 0
+        self.manager.set_idle_minutes(IDLE_CHOICES[(index + 1) % len(IDLE_CHOICES)])
+        self._draw_sidebar()
+
     def _identify(self) -> None:
         if self.selected is not None and self.tabs[self.selected].controller.supported:
             self.manager.identify(self.selected)
@@ -477,6 +502,8 @@ class MexaPadWindow:
                 tab.note = (f"Light bar set to {color_hex(event.rgb)} ({tab.brightness}%).", GREEN)
                 if event.key == self.selected:
                     self._check_conflict()
+            elif isinstance(event, IdleExpired):
+                self.manager.power_off(event.key)  # on cable it just stays on
             elif isinstance(event, WorkerError) and event.key in self.tabs:
                 self.tabs[event.key].note = (event.message, RED)
                 if event.key == self.selected:
@@ -519,7 +546,7 @@ class MexaPadWindow:
             self._show_overlay(EMPTY_TITLE, EMPTY_BODY)
             self.canvas.itemconfig(self.title, text="MexaPad")
             self.canvas.itemconfig(self.subtitle, text="Looking for controllers…")
-            for item in self.identify_items:
+            for item in self.header_items:
                 self.canvas.itemconfig(item, state="hidden")
             return
         self._show_header()
@@ -538,7 +565,7 @@ class MexaPadWindow:
         mac = controller.mac.upper() if controller.mac else "MAC unknown"
         self.canvas.itemconfig(self.title, text=tab.name)
         self.canvas.itemconfig(self.subtitle, text=f"{controller.model} · {controller.connection} · {mac}")
-        for item in self.identify_items:
+        for item in self.header_items:
             self.canvas.itemconfig(item, state="normal" if controller.supported else "hidden")
 
     def _show_overlay(self, title: str | None, body: str | None) -> None:
@@ -573,6 +600,26 @@ class MexaPadWindow:
                 self._draw_tab(tab, y)
                 y += 64
             y += 12
+        self._draw_settings()
+
+    def _draw_settings(self) -> None:
+        sb = self.sidebar
+        top = HEIGHT - 96
+        sb.create_line(24, top, SIDEBAR_WIDTH - 24, top, fill=BORDER)
+        sb.create_text(24, top + 16, text="AUTO POWER OFF", font=self.f_label, fill=MUTED, anchor="nw")
+        minutes = self.manager.idle_minutes
+        value = f"After {minutes} min idle" if minutes else "Never"
+        x1, y1, x2, y2, r = 24, top + 38, SIDEBAR_WIDTH - 24, top + 66, 14
+        sb.create_polygon(
+            [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
+             x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1],
+            smooth=True, fill=IDLE, outline=BORDER, tags="idle",
+        )
+        sb.create_text(x1 + 14, (y1 + y2) / 2, text=value, font=self.f_body_bold, fill=TEXT, anchor="w", tags="idle")
+        sb.create_text(x2 - 14, (y1 + y2) / 2, text="›", font=self.f_body_bold, fill=MUTED, anchor="e", tags="idle")
+        sb.tag_bind("idle", "<Button-1>", lambda _e: self._cycle_idle())
+        sb.tag_bind("idle", "<Enter>", lambda _e: sb.config(cursor="hand2"))
+        sb.tag_bind("idle", "<Leave>", lambda _e: sb.config(cursor=""))
 
     def _draw_tab(self, tab: Tab, y: int) -> None:
         sb = self.sidebar

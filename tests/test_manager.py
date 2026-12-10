@@ -23,6 +23,10 @@ class FakeWorker:
         self.stopped = False
         self.colors = []
         self.identified = []
+        self.idle_timeout = 0
+
+    def set_idle_timeout(self, seconds):
+        self.idle_timeout = seconds
 
     def stop(self):
         self.stopped = True
@@ -39,6 +43,8 @@ class Harness:
         self.devices = devices
         self.usb_macs = usb_macs or {}
         self.mac_reads = 0
+        self.disconnected = []
+        self.disconnect_error = None
         self.workers = []
         self.events = queue.Queue()
         self.manager = ControllerManager(
@@ -47,7 +53,13 @@ class Harness:
             read_usb_mac=self.read_mac,
             make_worker=self.make_worker,
             start_worker=lambda worker: None,
+            disconnect=self.disconnect,
         )
+
+    def disconnect(self, mac):
+        if self.disconnect_error:
+            raise self.disconnect_error
+        self.disconnected.append(mac)
 
     def read_mac(self, info):
         self.mac_reads += 1
@@ -212,3 +224,44 @@ def test_connection_change_sends_the_color_again():
     h.manager.scan()
 
     assert h.workers[0].colors[-3:] == [(100, 50, 0)] * 3
+
+
+UNPLUG = "Unplug the cable first: the controller stays on while it is plugged in."
+
+
+def test_power_off_drops_the_bluetooth_link():
+    h = Harness([bt(0x05C4, "111111111111", b"a")])
+    h.manager.scan()
+
+    assert h.manager.power_off("11:11:11:11:11:11") is None
+    assert h.disconnected == ["11:11:11:11:11:11"]
+
+
+def test_power_off_refuses_while_on_cable():
+    h = Harness(
+        [bt(0x05C4, "111111111111", b"bt"), usb(0x05C4, b"usb")],
+        usb_macs={b"usb": "111111111111"},
+    )
+    h.manager.scan()
+
+    assert h.manager.power_off("11:11:11:11:11:11") == UNPLUG
+    assert h.disconnected == []
+
+
+def test_power_off_reports_bluetooth_errors():
+    h = Harness([bt(0x05C4, "111111111111", b"a")])
+    h.manager.scan()
+    h.disconnect_error = OSError("no radio")
+
+    assert h.manager.power_off("11:11:11:11:11:11") == "Could not power off: no radio"
+
+
+def test_idle_timeout_reaches_current_and_new_workers():
+    h = Harness([bt(0x05C4, "111111111111", b"a")])
+    h.manager.scan()
+
+    h.manager.set_idle_minutes(15)
+    h.devices = h.devices + [bt(0x05C4, "222222222222", b"b")]
+    h.manager.scan()
+
+    assert [w.idle_timeout for w in h.workers] == [900, 900]

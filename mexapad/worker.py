@@ -9,6 +9,7 @@ from typing import Protocol
 
 from mexapad.discovery import DiscoveredController
 from mexapad.ds4 import UnsupportedReportError, parse_report, raw_fields
+from mexapad.idle import IdleTracker
 from mexapad.lightbar import Rgb
 from mexapad.state import ControllerState
 
@@ -57,6 +58,13 @@ class ColorApplied:
 
 
 @dataclass(frozen=True)
+class IdleExpired:
+    """The controller sat untouched for the configured time."""
+
+    key: str
+
+
+@dataclass(frozen=True)
 class WorkerError:
     key: str
     message: str
@@ -84,12 +92,16 @@ class ControllerWorker:
         self._stop = threading.Event()
         self._session: Session | None = None
         self._restore: tuple[float, Rgb] | None = None
+        self._idle = IdleTracker(0)
 
     def request_color(self, rgb: Rgb) -> None:
         self._commands.put(("color", rgb))
 
     def request_identify(self, rgb: Rgb) -> None:
         self._commands.put(("identify", rgb))
+
+    def set_idle_timeout(self, seconds: float) -> None:
+        self._idle.timeout_s = seconds  # a single float: safe across threads
 
     def stop(self) -> None:
         self._stop.set()
@@ -162,6 +174,8 @@ class ControllerWorker:
             return
         buttons, status = raw_fields(report)
         self.events.put(StateUpdated(self.key, state, raw_buttons=buttons, raw_status=status))
+        if self._idle.update(state, self._clock()):
+            self.events.put(IdleExpired(self.key))
 
     def _close_session(self) -> None:
         if self._session is not None:
