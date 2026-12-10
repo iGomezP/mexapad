@@ -4,6 +4,11 @@ from collections.abc import Iterator
 
 import hid
 
+from mexapad.discovery import (
+    PRODUCTS,
+    USB_MAC_FEATURE_REPORTS,
+    mac_from_feature_report,
+)
 from mexapad.lightbar import Rgb, build_bluetooth_report, build_usb_report
 
 SONY_VENDOR_ID = 0x054C
@@ -54,14 +59,33 @@ class ControllerSession:
     def read(self, timeout_ms: int) -> list[int]:
         return self._device.read(READ_LENGTH, timeout_ms)
 
-    def set_lightbar(self, rgb: Rgb) -> None:
-        report = build_bluetooth_report(rgb) if self.bluetooth else build_usb_report(rgb)
+    def set_lightbar(self, rgb: Rgb, flash: tuple[int, int] = (0, 0)) -> None:
+        build = build_bluetooth_report if self.bluetooth else build_usb_report
+        report = build(rgb, flash)
         written = self._device.write(report)
         if written < 0:
             raise OSError(self._device.error() or "HID write failed")
 
     def close(self) -> None:
         self._device.close()
+
+
+def read_usb_mac(info: dict) -> str | None:
+    """Ask a USB controller for its MAC, so it merges with its Bluetooth twin."""
+    product = PRODUCTS.get(info.get("product_id", -1))
+    if product is None:
+        return None
+    report_id, length = USB_MAC_FEATURE_REPORTS[product.generation]
+    device = hid.device()
+    device.open_path(info["path"])
+    try:
+        report = device.get_feature_report(report_id, length)
+    finally:
+        device.close()
+    mac = mac_from_feature_report(report)
+    if mac is None or mac == "00:00:00:00:00:00":
+        return None  # e.g. the wireless adapter with no controller paired
+    return mac
 
 
 def read_reports(info: dict) -> Iterator[list[int]]:

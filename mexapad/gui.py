@@ -1,13 +1,16 @@
 """Desktop window that mirrors the Penpot board "MexaPad · Main window"."""
 
 import queue
-import threading
 import tkinter as tk
 import webbrowser
+from collections.abc import Callable
+from dataclasses import dataclass
 from tkinter import font as tkfont
 
-from mexapad.hid_source import ControllerSession, list_sony_devices
+from mexapad.colors import MIN_DISTANCE, color_distance
+from mexapad.discovery import DiscoveredController, Generation
 from mexapad.lightbar import Rgb, apply_brightness
+from mexapad.manager import ControllerManager
 from mexapad.state import STICK_CENTER, Button, ChargeStatus, ControllerState
 from mexapad.view_model import (
     BUTTON_SYMBOLS,
@@ -20,18 +23,20 @@ from mexapad.view_model import (
 )
 from mexapad.worker import (
     ColorApplied,
-    Connected,
-    ControllerWorker,
-    Disconnected,
+    ControllerFound,
+    ControllerLost,
     StateUpdated,
     WorkerError,
 )
 
+SIDEBAR_WIDTH = 220
 WIDTH, HEIGHT = 1040, 780
 POLL_MS = 30
+SCAN_MS = 1500
 SIGNATURE_URL = "https://zevaken.com/en/"
 
 BG = "#0F1117"
+SIDEBAR_BG = "#0B0D12"
 CARD = "#181B24"
 BORDER = "#262A36"
 TEXT = "#E8EAF0"
@@ -49,6 +54,11 @@ PRESETS = [
     "#2F6BFF", "#7C5CFF", "#FFFFFF", "#000000",
 ]
 DEFAULT_COLOR: Rgb = (0x7C, 0x5C, 0xFF)
+STEAM_NOTE = "Steam Input can override the light bar. Close Steam or disable PlayStation support."
+EMPTY_TITLE = "No controller found"
+EMPTY_BODY = "Pair a controller over Bluetooth (hold Share + PS until the light bar flashes) or plug it in with a USB cable."
+PS5_TITLE = "PS5 support is on the way"
+PS5_BODY = "MexaPad sees this DualSense, but does not read its buttons, battery or light bar yet."
 
 FACE_LAYOUT = {  # button -> top-left of its circle inside the buttons card
     Button.TRIANGLE: (132, 48),
@@ -67,6 +77,19 @@ CHIP_ROWS = [
 CHIP_LABELS = {Button.OPTIONS: "Opt", Button.TOUCHPAD: "Touch"}
 
 
+@dataclass
+class Tab:
+    """What the window knows about one connected controller."""
+
+    controller: DiscoveredController
+    name: str
+    color: Rgb | None
+    brightness: int = 100
+    state: ControllerState | None = None
+    raw: tuple[int, int] = (0, 0)
+    note: tuple[str, str] = (STEAM_NOTE, MUTED)
+
+
 def _pick_family(candidates: list[str]) -> str:
     available = set(tkfont.families())
     return next((name for name in candidates if name in available), candidates[-1])
@@ -77,8 +100,18 @@ def _hex_to_rgb(color: str) -> Rgb:
     return (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF
 
 
+def _fade(color: str) -> str:
+    """Mix a color halfway into the card background (Tk has no alpha)."""
+    rgb, card = _hex_to_rgb(color), _hex_to_rgb(CARD)
+    return color_hex(tuple((a + b) // 2 for a, b in zip(rgb, card)))  # type: ignore[arg-type]
+
+
 class MexaPadWindow:
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(
+        self,
+        root: tk.Tk,
+        manager_factory: Callable[[queue.Queue], ControllerManager] | None = None,
+    ) -> None:
         self.root = root
         root.title("MexaPad")
         root.configure(bg=BG)
@@ -88,32 +121,41 @@ class MexaPadWindow:
         mono = _pick_family(["JetBrains Mono", "Cascadia Mono", "Consolas", "Courier"])
         # Negative sizes are pixels, so text matches the pixel-based layout.
         self.f_title = (sans, -28, "bold")
+        self.f_brand = (sans, -24, "bold")
         self.f_big = (sans, -48, "bold")
         self.f_body = (sans, -13)
         self.f_body_bold = (sans, -13, "bold")
         self.f_label = (sans, -11, "bold")
         self.f_small = (sans, -11)
+        self.f_tiny = (sans, -9, "bold")
         self.f_glyph = (sans, -22)
         self.f_mono = (mono, -20, "bold")
         self.f_mono_small = (mono, -14, "bold")
 
+        self.sidebar = tk.Canvas(root, width=SIDEBAR_WIDTH, height=HEIGHT, bg=SIDEBAR_BG, highlightthickness=0)
+        self.sidebar.pack(side="left")
         self.canvas = tk.Canvas(root, width=WIDTH, height=HEIGHT, bg=BG, highlightthickness=0)
-        self.canvas.pack()
+        self.canvas.pack(side="left")
 
+        self.tabs: dict[str, Tab] = {}
+        self.selected: str | None = None
         self.selected_color: Rgb = DEFAULT_COLOR
         self.brightness = 100
-        self.color_sent = False
+        self.apply_enabled = True
         self.events: queue.Queue = queue.Queue()
-        self.worker = ControllerWorker(self.events, list_sony_devices, ControllerSession)
-        self.thread = threading.Thread(target=self.worker.run, daemon=True)
+        if manager_factory is None:
+            from mexapad.app import build_manager
+
+            manager_factory = build_manager
+        self.manager = manager_factory(self.events)
 
         self._draw_static()
-        self._show_disconnected("Looking for a controller…")
         self._select_color(DEFAULT_COLOR)
         self._show_brightness()
+        self._show_selected()
 
         root.protocol("WM_DELETE_WINDOW", self._close)
-        self.thread.start()
+        self._scan()
         root.after(POLL_MS, self._poll_events)
 
     # ---- drawing helpers -------------------------------------------------
@@ -143,18 +185,27 @@ class MexaPadWindow:
 
     def _draw_static(self) -> None:
         c = self.canvas
-        self._text(32, 24, "MexaPad", self.f_title)
+        self.title = self._text(32, 24, "", self.f_title)
         self.subtitle = self._text(32, 66, "", self.f_body, MUTED)
-        self.pill = self._round_rect(852, 32, 1008, 64, 16, fill=GREEN_BG, outline="")
-        self.pill_dot = c.create_oval(870, 44, 878, 52, fill=GREEN, outline="")
-        self.pill_text = self._text(888, 48, "", self.f_body_bold, GREEN, anchor="w")
+        self.identify_items = (
+            self._round_rect(864, 32, 1008, 64, 16, fill=IDLE, outline=BORDER),
+            self._text(936, 48, "Identify ✦", self.f_body_bold, TEXT, anchor="center"),
+        )
+        for item in self.identify_items:
+            self._clickable(item, self._identify)
 
         self._draw_battery_card()
         self._draw_buttons_card()
         self._draw_lightbar_card()
         self._draw_sticks_card()
 
-        self._text(32, 760, "MexaPad · reads the controller over HID · ready for DualSense", self.f_small, MUTED, anchor="w")
+        self.overlay = (
+            c.create_rectangle(0, 100, WIDTH, 745, fill=BG, outline=""),
+            self._text(WIDTH / 2, 360, "", self.f_title, TEXT, anchor="center"),
+            self._text(WIDTH / 2, 410, "", self.f_body, MUTED, anchor="center", width=520, justify="center"),
+        )
+
+        self._text(32, 760, "MexaPad · reads controllers over HID", self.f_small, MUTED, anchor="w")
         link = self._text(1008, 760, "Zevaken", self.f_body_bold, ACCENT, anchor="e")
         made_by = self._text(c.bbox(link)[0] - 4, 760, "Made by", self.f_body_bold, MUTED, anchor="e")
         for item in (link, made_by):
@@ -224,11 +275,15 @@ class MexaPadWindow:
         for index, color in enumerate(PRESETS):
             px = x + 24 + index * 33
             dot = self.canvas.create_oval(px, y + 146, px + 26, y + 172, fill=color, outline=BORDER, width=1)
-            self.preset_items[color] = dot
-            self._clickable(dot, lambda color=color: self._select_color(_hex_to_rgb(color)))
+            badge = self.canvas.create_oval(px + 16, y + 140, px + 32, y + 156, fill=TEXT, outline=CARD, width=2, state="hidden")
+            badge_text = self._text(px + 24, y + 148, "", self.f_tiny, BG, anchor="center", state="hidden")
+            self.preset_items[color] = (dot, badge, badge_text)
+            for item in (dot, badge, badge_text):
+                self._clickable(item, lambda color=color: self._select_color(_hex_to_rgb(color)))
 
         self._text(x + 24, y + 190, "CUSTOM RGB", self.f_label, MUTED)
         self.rgb_vars = {}
+        self.entry_windows = []
         for index, key in enumerate("RGB"):
             fx = x + 24 + index * 92
             self._round_rect(fx, y + 210, fx + 80, y + 246, 10, fill=IDLE, outline="")
@@ -240,7 +295,7 @@ class MexaPadWindow:
             )
             entry.bind("<Return>", lambda _e: self._apply_color())
             entry.bind("<KeyRelease>", lambda _e: self._preview_from_fields())
-            self.canvas.create_window(fx + 30, y + 228, window=entry, anchor="w")
+            self.entry_windows.append(self.canvas.create_window(fx + 30, y + 228, window=entry, anchor="w"))
             self.rgb_vars[key] = var
 
         self._text(x + 24, y + 262, "BRIGHTNESS", self.f_label, MUTED)
@@ -257,15 +312,11 @@ class MexaPadWindow:
             self.canvas.tag_bind(item, "<Enter>", lambda _e: self.canvas.config(cursor="hand2"))
             self.canvas.tag_bind(item, "<Leave>", lambda _e: self.canvas.config(cursor=""))
 
-        apply = self._round_rect(x + 24, y + 312, x + 288, y + 352, 12, fill=ACCENT, outline="")
-        apply_label = self._text(x + 156, y + 332, "Apply color", self.f_body_bold, "#FFFFFF", anchor="center")
-        for item in (apply, apply_label):
+        self.apply_button = self._round_rect(x + 24, y + 312, x + 288, y + 352, 12, fill=ACCENT, outline="")
+        self.apply_label = self._text(x + 156, y + 332, "Apply color", self.f_body_bold, "#FFFFFF", anchor="center")
+        for item in (self.apply_button, self.apply_label):
             self._clickable(item, self._apply_color)
-        self.light_note = self._text(
-            x + 24, y + 364,
-            "Steam Input can override the light bar. Close Steam or disable PlayStation support.",
-            self.f_small, MUTED, width=264,
-        )
+        self.light_note = self._text(x + 24, y + 364, STEAM_NOTE, self.f_small, MUTED, width=264)
 
     def _draw_sticks_card(self) -> None:
         x, y = 32, 552
@@ -307,9 +358,31 @@ class MexaPadWindow:
         selected_hex = color_hex(self.selected_color)
         self.canvas.itemconfig(self.preview, fill=color_hex(self._effective_color()))
         self.canvas.itemconfig(self.color_label, text=f"{selected_hex} · {self.brightness}%")
-        for color, dot in self.preset_items.items():
+        used = self.manager.used_colors(self.selected) if self.selected else []
+        for color, (dot, badge, badge_text) in self.preset_items.items():
             selected = color == selected_hex
-            self.canvas.itemconfig(dot, outline="#FFFFFF" if selected else BORDER, width=2 if selected else 1)
+            owner = next((name for name, rgb in used if color_distance(_hex_to_rgb(color), rgb) < MIN_DISTANCE), None)
+            self.canvas.itemconfig(
+                dot, outline="#FFFFFF" if selected else BORDER, width=2 if selected else 1,
+                fill=_fade(color) if owner else color,
+            )
+            badge_state = "normal" if owner else "hidden"
+            self.canvas.itemconfig(badge, state=badge_state)
+            self.canvas.itemconfig(badge_text, state=badge_state, text=owner.split()[-1] if owner else "")
+        self._check_conflict()
+
+    def _check_conflict(self) -> None:
+        tab = self.tabs.get(self.selected or "")
+        problem = None
+        if tab is not None:
+            problem = self.manager.check_color(tab.controller.key, self.selected_color, self.brightness)
+        self.apply_enabled = tab is not None and problem is None
+        self.canvas.itemconfig(self.apply_button, fill=ACCENT if self.apply_enabled else IDLE)
+        self.canvas.itemconfig(self.apply_label, fill="#FFFFFF" if self.apply_enabled else MUTED)
+        if problem is not None:
+            self._note(f"{problem}. Pick a different color so you can tell them apart.", RED, remember=False)
+        elif tab is not None:
+            self._note(*tab.note, remember=False)
 
     def _show_brightness(self) -> None:
         knob_x = self.slider_left + (self.slider_right - self.slider_left) * self.brightness / 100
@@ -324,8 +397,8 @@ class MexaPadWindow:
         self._show_brightness()
 
     def _brightness_released(self) -> None:
-        if self.color_sent:
-            self.worker.request_color(self._effective_color())
+        if self.apply_enabled:
+            self._apply_color()
 
     def _read_fields(self) -> Rgb | None:
         try:
@@ -348,46 +421,200 @@ class MexaPadWindow:
             return
         self.selected_color = rgb
         self._show_color()
-        self.color_sent = True
-        self.worker.request_color(self._effective_color())
-        self._note("Sending color…", MUTED)
+        tab = self.tabs.get(self.selected or "")
+        if tab is None or not self.apply_enabled:
+            return
+        problem = self.manager.set_color(tab.controller.key, rgb, self.brightness)
+        if problem is None:
+            tab.color, tab.brightness = rgb, self.brightness
+            self._note("Sending color…", MUTED)
+            self._draw_sidebar()
 
-    def _note(self, text: str, color: str) -> None:
+    def _identify(self) -> None:
+        if self.selected is not None and self.tabs[self.selected].controller.supported:
+            self.manager.identify(self.selected)
+
+    def _note(self, text: str, color: str, remember: bool = True) -> None:
+        tab = self.tabs.get(self.selected or "")
+        if remember and tab is not None:
+            tab.note = (text, color)
         self.canvas.itemconfig(self.light_note, text=text, fill=color)
 
     # ---- controller events ----------------------------------------------
 
+    def _scan(self) -> None:
+        try:
+            self.manager.scan()
+        except OSError as error:
+            self._note(f"Could not list controllers: {error}", RED)
+        self.root.after(SCAN_MS, self._scan)
+
     def _poll_events(self) -> None:
+        sidebar_dirty = False
         while not self.events.empty():
             event = self.events.get_nowait()
-            if isinstance(event, Connected):
-                transport = "Bluetooth" if event.bluetooth else "USB"
-                self._show_connected(f"{event.model} · {transport}")
-            elif isinstance(event, Disconnected):
-                self._show_disconnected(event.reason)
-            elif isinstance(event, StateUpdated):
-                self._show_state(event.state, event.raw_buttons, event.raw_status)
-            elif isinstance(event, ColorApplied):
-                self._note(f"Light bar set to {color_hex(event.rgb)} ({self.brightness}%).", GREEN)
-            elif isinstance(event, WorkerError):
-                self._note(event.message, RED)
+            if isinstance(event, ControllerFound):
+                self._upsert(event)
+                sidebar_dirty = True
+            elif isinstance(event, ControllerLost):
+                self.tabs.pop(event.key, None)
+                if self.selected == event.key:
+                    self.selected = None
+                    self._show_selected()
+                sidebar_dirty = True
+            elif isinstance(event, StateUpdated) and event.key in self.tabs:
+                tab = self.tabs[event.key]
+                before = tab.state
+                tab.state, tab.raw = event.state, (event.raw_buttons, event.raw_status)
+                if before is None or (before.battery_percent, before.charge_status) != (
+                    event.state.battery_percent, event.state.charge_status,
+                ):
+                    sidebar_dirty = True
+                if event.key == self.selected:
+                    self._show_state(event.state, *tab.raw)
+            elif isinstance(event, ColorApplied) and event.key in self.tabs:
+                tab = self.tabs[event.key]
+                tab.note = (f"Light bar set to {color_hex(event.rgb)} ({tab.brightness}%).", GREEN)
+                if event.key == self.selected:
+                    self._check_conflict()
+            elif isinstance(event, WorkerError) and event.key in self.tabs:
+                self.tabs[event.key].note = (event.message, RED)
+                if event.key == self.selected:
+                    self._check_conflict()
+        if sidebar_dirty:
+            if self.selected is None and self.tabs:
+                self._select_tab(self._ordered_tabs()[0].controller.key)
+            self._draw_sidebar()
         self.root.after(POLL_MS, self._poll_events)
 
-    def _show_connected(self, subtitle: str) -> None:
-        self.canvas.itemconfig(self.subtitle, text=subtitle)
-        self.canvas.itemconfig(self.pill, fill=GREEN_BG)
-        self.canvas.itemconfig(self.pill_dot, fill=GREEN)
-        self.canvas.itemconfig(self.pill_text, text="Connected", fill=GREEN)
+    def _upsert(self, event: ControllerFound) -> None:
+        key = event.controller.key
+        tab = self.tabs.get(key)
+        if tab is None:
+            self.tabs[key] = Tab(event.controller, event.name, event.color, event.brightness)
+        else:
+            tab.controller, tab.name = event.controller, event.name
+        if key == self.selected:
+            self._show_header()
 
-    def _show_disconnected(self, reason: str) -> None:
-        self.canvas.itemconfig(self.subtitle, text=reason)
-        self.canvas.itemconfig(self.pill, fill=RED_BG)
-        self.canvas.itemconfig(self.pill_dot, fill=RED)
-        self.canvas.itemconfig(self.pill_text, text="Disconnected", fill=RED)
+    def _ordered_tabs(self) -> list[Tab]:
+        order = list(Generation)
+        return sorted(
+            self.tabs.values(),
+            key=lambda tab: (order.index(tab.controller.generation), int(tab.name.split()[-1])),
+        )
+
+    def _select_tab(self, key: str) -> None:
+        self.selected = key
+        tab = self.tabs[key]
+        self.brightness = tab.brightness
+        self._select_color(tab.color or DEFAULT_COLOR)
+        self._show_brightness()
+        self._show_selected()
+        self._draw_sidebar()
+
+    def _show_selected(self) -> None:
+        tab = self.tabs.get(self.selected or "")
+        if tab is None:
+            self._show_overlay(EMPTY_TITLE, EMPTY_BODY)
+            self.canvas.itemconfig(self.title, text="MexaPad")
+            self.canvas.itemconfig(self.subtitle, text="Looking for controllers…")
+            for item in self.identify_items:
+                self.canvas.itemconfig(item, state="hidden")
+            return
+        self._show_header()
+        if not tab.controller.supported:
+            self._show_overlay(PS5_TITLE, PS5_BODY)
+            return
+        self._show_overlay(None, None)
+        if tab.state is None:
+            self._clear_state()
+        else:
+            self._show_state(tab.state, *tab.raw)
+
+    def _show_header(self) -> None:
+        tab = self.tabs[self.selected or ""]
+        controller = tab.controller
+        mac = controller.mac.upper() if controller.mac else "MAC unknown"
+        self.canvas.itemconfig(self.title, text=tab.name)
+        self.canvas.itemconfig(self.subtitle, text=f"{controller.model} · {controller.connection} · {mac}")
+        for item in self.identify_items:
+            self.canvas.itemconfig(item, state="normal" if controller.supported else "hidden")
+
+    def _show_overlay(self, title: str | None, body: str | None) -> None:
+        state = "hidden" if title is None else "normal"
+        for item in self.overlay:
+            self.canvas.itemconfig(item, state=state)
+            self.canvas.tag_raise(item)
+        self.canvas.itemconfig(self.overlay[1], text=title or "")
+        self.canvas.itemconfig(self.overlay[2], text=body or "")
+        for window in self.entry_windows:
+            self.canvas.itemconfig(window, state="normal" if title is None else "hidden")
+
+    def _draw_sidebar(self) -> None:
+        sb = self.sidebar
+        sb.delete("all")
+        sb.create_line(SIDEBAR_WIDTH - 1, 0, SIDEBAR_WIDTH - 1, HEIGHT, fill=BORDER)
+        sb.create_text(24, 24, text="MexaPad", font=self.f_brand, fill=TEXT, anchor="nw")
+        count = len(self.tabs)
+        sb.create_text(
+            24, 60, text=f"{count} controller{'s' if count != 1 else ''}",
+            font=self.f_body, fill=MUTED, anchor="nw",
+        )
+        y = 104
+        tabs = self._ordered_tabs()
+        for generation in Generation:
+            group = [tab for tab in tabs if tab.controller.generation is generation]
+            if not group:
+                continue
+            sb.create_text(24, y, text=generation.value.upper(), font=self.f_label, fill=MUTED, anchor="nw")
+            y += 24
+            for tab in group:
+                self._draw_tab(tab, y)
+                y += 64
+            y += 12
+
+    def _draw_tab(self, tab: Tab, y: int) -> None:
+        sb = self.sidebar
+        key = tab.controller.key
+        tag = f"tab-{abs(hash(key))}"
+        selected = key == self.selected
+        x1, x2, y2, r = 12, SIDEBAR_WIDTH - 12, y + 56, 12
+        points = [
+            x1 + r, y, x2 - r, y, x2, y, x2, y + r, x2, y2 - r, x2, y2,
+            x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y + r, x1, y,
+        ]
+        sb.create_polygon(
+            points, smooth=True, tags=tag,
+            fill=CARD if selected else SIDEBAR_BG, outline=ACCENT if selected else "",
+        )
+        if tab.color is not None:
+            dot = color_hex(apply_brightness(tab.color, tab.brightness) if tab.brightness else (0, 0, 0))
+        else:
+            dot = IDLE
+        sb.create_oval(26, y + 15, 36, y + 25, fill=dot, outline=BORDER, tags=tag)
+        sb.create_text(44, y + 12, text=tab.name, font=self.f_body_bold, fill=TEXT, anchor="nw", tags=tag)
+        sb.create_text(
+            44, y + 32, text=tab.controller.connection, font=self.f_small, fill=MUTED, anchor="nw", tags=tag,
+        )
+        if not tab.controller.supported:
+            badge, color = "Not mapped", MUTED
+        elif tab.state is None:
+            badge, color = "--", MUTED
+        else:
+            on_cable = tab.state.charge_status is not ChargeStatus.ON_BATTERY
+            badge = ("⚡ " if on_cable else "") + f"{tab.state.battery_percent}%"
+            color = GREEN if on_cable else TEXT
+        sb.create_text(SIDEBAR_WIDTH - 24, y + 12, text=badge, font=self.f_small, fill=color, anchor="ne", tags=tag)
+        sb.tag_bind(tag, "<Button-1>", lambda _e: self._select_tab(key))
+        sb.tag_bind(tag, "<Enter>", lambda _e: sb.config(cursor="hand2"))
+        sb.tag_bind(tag, "<Leave>", lambda _e: sb.config(cursor=""))
+
+    def _clear_state(self) -> None:
         for item, text in (
             (self.battery_percent, "--"), (self.battery_level, ""), (self.charge_text, "--"),
-            (self.charge_hint, ""), (self.raw_status, "--"), (self.raw_buttons, "--"),
-            (self.pressed_text, "Pressed: -"),
+            (self.charge_hint, "Waiting for the first report…"), (self.raw_status, "--"),
+            (self.raw_buttons, "--"), (self.pressed_text, "Pressed: -"),
         ):
             self.canvas.itemconfig(item, text=text)
         self._set_bar(self.battery_fill, self.battery_card_origin[0] + 24, 264, 0)
@@ -445,9 +672,9 @@ class MexaPadWindow:
             self.canvas.itemconfig(self.trigger_bars[name], state="normal" if value else "hidden")
 
     def _close(self) -> None:
-        self.worker.stop()
-        self.thread.join(timeout=1)
-        self.root.destroy()
+        self.manager.stop_all()
+        # Give workers one read timeout to close their HID sessions.
+        self.root.after(150, self.root.destroy)
 
 
 def run_gui() -> None:

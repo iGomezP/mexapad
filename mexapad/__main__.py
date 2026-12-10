@@ -3,7 +3,9 @@
 import argparse
 import queue
 import sys
+import time
 
+from mexapad.app import build_manager
 from mexapad.hid_source import (
     SUPPORTED_PRODUCTS,
     ControllerSession,
@@ -12,13 +14,9 @@ from mexapad.hid_source import (
 )
 from mexapad.lightbar import InvalidColorError, parse_hex_color
 from mexapad.terminal_view import render
-from mexapad.worker import (
-    ColorApplied,
-    ControllerWorker,
-    Disconnected,
-    StateUpdated,
-    WorkerError,
-)
+from mexapad.worker import ControllerFound, ControllerLost, StateUpdated
+
+SCAN_INTERVAL_S = 1.5
 
 
 def _color(text: str) -> tuple[int, int, int]:
@@ -61,26 +59,32 @@ def set_color_once(rgb: tuple[int, int, int]) -> None:
 
 def run_terminal() -> None:
     events: queue.Queue = queue.Queue()
-    worker = ControllerWorker(events, list_sony_devices, ControllerSession)
-    last_reason = None
+    manager = build_manager(events)
+    lines: dict[str, str] = {}
     try:
         while True:
-            worker.step()
-            while not events.empty():
-                event = events.get_nowait()
-                if isinstance(event, StateUpdated):
-                    print("\r" + render(event.state).ljust(80), end="", flush=True)
-                    last_reason = None
-                elif isinstance(event, Disconnected) and event.reason != last_reason:
-                    print("\r" + event.reason.ljust(80), end="", flush=True)
-                    last_reason = event.reason
-                elif isinstance(event, (ColorApplied, WorkerError)):
-                    pass
+            manager.scan()
+            deadline = time.monotonic() + SCAN_INTERVAL_S
+            while time.monotonic() < deadline:
+                try:
+                    event = events.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                if isinstance(event, ControllerFound):
+                    lines[event.controller.key] = f"{event.name}: {event.controller.connection}"
+                elif isinstance(event, ControllerLost):
+                    lines.pop(event.key, None)
+                elif isinstance(event, StateUpdated):
+                    name = manager.name_of(event.key)
+                    lines[event.key] = f"{name}: {render(event.state)}"
+                else:
+                    continue
+                text = " · ".join(lines.values()) or "No supported controller found."
+                print("\r" + text.ljust(100), end="", flush=True)
     except KeyboardInterrupt:
         print()
     finally:
-        worker.stop()
-        worker.run()  # closes the session; returns immediately once stopped
+        manager.stop_all()
 
 
 def main(argv: list[str] | None = None) -> None:
