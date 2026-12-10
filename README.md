@@ -1,6 +1,6 @@
 # MexaPad
 
-See your DualShock 4 battery, watch every button live, and change the light bar color from a small desktop app.
+See your DualShock 4 battery, watch every button live, and change the light bar color from a small desktop app. Several controllers at once, each in its own tab.
 
 ![MexaPad main window](docs/screenshot.png)
 
@@ -12,9 +12,12 @@ See your DualShock 4 battery, watch every button live, and change the light bar 
 | Live buttons | Face buttons, D-pad (with diagonals), L1/R1/L2/R2, L3/R3, Share, Options, PS, touchpad click, analog L2/R2 |
 | Sticks | Live position of both sticks, highlighted when pressed (L3/R3) |
 | Light bar | Presets or any RGB color, plus brightness, over USB or Bluetooth |
-| Connection | Finds the controller automatically and reconnects after it drops |
+| Several controllers | One tab per controller, grouped by generation (PS4 / PS5). A controller on cable and Bluetooth at the same time shows as one tab |
+| Distinct colors | Each controller gets its own light bar color; colors too close to another controller's are refused |
+| Identify | Blinks the light bar of the selected controller for two seconds |
+| Connection | Finds controllers automatically and picks them up again after they drop |
 
-Works with the DualShock 4 v1 (`0x05C4`), v2 (`0x09CC`) and the USB wireless adapter (`0x0BA0`). The code keeps the HID protocol behind a small parser, so other controllers such as the DualSense can be added as new protocol modules.
+Works with the DualShock 4 v1 (`0x05C4`), v2 (`0x09CC`) and the USB wireless adapter (`0x0BA0`). A DualSense is listed in its own PS5 group but not read yet. The code keeps the HID protocol behind a small parser, so it can be added as a new protocol module.
 
 ## Quick start (Windows)
 
@@ -33,7 +36,7 @@ Pair the controller over Bluetooth (hold **Share + PS** until the light bar flas
 
 ```powershell
 python -m mexapad --terminal        # live state in the terminal
-python -m mexapad --color 7C5CFF    # set the light bar and exit
+python -m mexapad --color 7C5CFF    # set the light bar of the first controller and exit
 ```
 
 ## Known limitations
@@ -42,17 +45,21 @@ python -m mexapad --color 7C5CFF    # set the light bar and exit
 - **Battery percent is approximate.** The controller reports a level, not a percent. MexaPad follows the mapping used by the Linux `hid-sony` driver: on battery the level goes 0–9, on cable 0–10 while charging and 11 when full.
 - Brightness has no setting of its own on the DS4: MexaPad dims the RGB values, so very low brightness also shifts the color slightly.
 - The light bar color is not saved on the controller: it resets when the controller turns off.
+- Distinct colors only cover colors MexaPad applied: the controller cannot report the color another app set.
+- Telling USB and Bluetooth apart as one controller relies on the MAC. Over USB MexaPad reads it from feature report `0x81`; if that fails, the cable connection shows as its own tab.
 
 ## How it works
 
 ```
-hid_source  →  ds4.parse_report  →  ControllerState  →  view_model  →  gui / terminal_view
-   (HID)          (bytes)            (neutral model)      (text)          (presentation)
+discovery → manager → worker (one per controller) → ds4.parse_report → ControllerState → gui / terminal_view
+ (group by MAC)  (tabs, colors)   (HID thread)            (bytes)          (neutral model)   (presentation)
 ```
 
 - `ds4.py` turns input reports into a `ControllerState`. USB sends report `0x01`; Bluetooth sends `0x11` with the same layout shifted by two bytes.
 - `lightbar.py` builds output reports: `0x05` over USB, `0x11` over Bluetooth with a CRC-32 at the end.
-- `worker.py` owns the HID session on a background thread and publishes events to the UI.
+- `discovery.py` groups HID interfaces into physical controllers by MAC (Bluetooth serial number, or a feature report over USB).
+- `manager.py` keeps one worker, one name and one color per controller; `colors.py` decides when two colors are too close.
+- `worker.py` owns one HID session on a background thread and publishes events to the UI.
 - `tools/peek.py` prints raw reports, useful when exploring a new controller.
 
 ## Development
