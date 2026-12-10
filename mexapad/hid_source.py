@@ -1,3 +1,7 @@
+from collections.abc import Iterator
+
+import hid
+
 SONY_VENDOR_ID = 0x054C
 SUPPORTED_PRODUCTS = {
     0x05C4: "DualShock 4 (v1)",
@@ -14,3 +18,14 @@ def find_controller(devices: list[dict]) -> dict | None:
         ):
             return info
     return None
+
+def read_reports(info: dict) -> Iterator[list[int]]:
+    device = hid.device()
+    device.open_path(info["path"])
+    try:
+        while True:
+            report = device.read(78)
+            if report:
+                yield report
+    finally:
+        device.close()
