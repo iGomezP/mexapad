@@ -67,7 +67,7 @@ MexaPad doesn't try to replace anything. It covers a different job, and it can r
 
 1. Open the **Releases** page of this repository and download `MexaPad-x.y.z-setup.exe`.
 2. Run it. It installs for your user only, so it doesn't ask for admin rights, and adds MexaPad to the Start menu.
-3. Windows SmartScreen may say *"Windows protected your PC"*: the installer isn't code-signed yet. Click **More info → Run anyway**.
+3. Windows SmartScreen may say *"Windows protected your PC"*: the installer isn't code-signed yet ([planned](docs/releasing.md#code-signing-planned)). Click **More info → Run anyway**.
 
 Prefer no installer? Download `MexaPad-x.y.z-portable.zip`, unzip it anywhere and run `MexaPad.exe`. Notifications then show "Windows PowerShell" as the sender (see [Troubleshooting](#troubleshooting)).
 
@@ -201,6 +201,10 @@ MexaPad **never downloads or installs anything by itself**. The check is one req
 | Log | `%APPDATA%\MexaPad\mexapad.log` (always on; rotates at 1 MB, three files at most) |
 
 The log is always written, with or without `--debug`: each start, controllers found, lost and reconnected, light bar colors, setting changes, the update check, and every error with its traceback. Each line has the run's session id in brackets and the controller's address, so you can follow one run and one controller from start to end. `--debug` only adds the fine detail.
+
+## Privacy
+
+MexaPad collects nothing and has no account. It talks to the network for one thing only: when **Check for updates** is on, it asks `api.github.com` once per start for the latest release. GitHub sees your IP address and the app version, as with any web request; nothing else is sent. Turn it off with **Check for updates**. The log (`mexapad.log`) and settings stay on your PC.
 
 ## Using MexaPad with Steam
 
